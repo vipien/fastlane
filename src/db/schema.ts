@@ -131,29 +131,4 @@ export const recurringTaskExceptions = sqliteTable('recurring_task_exceptions', 
 export type RecurringTaskException = typeof recurringTaskExceptions.$inferSelect;
 export type NewRecurringTaskException = typeof recurringTaskExceptions.$inferInsert;
 
-// Time tracking sessions - stores active and completed time tracking sessions
-export const timeTrackingSessions = sqliteTable('time_tracking_sessions', {
-  id: text('id').primaryKey(), // nanoid
-  itemId: text('item_id').notNull(), // e.g., "trello:abc123" or "app_tasks:xyz"
-  title: text('title').notNull(), // Cached title for display
-  color: text('color').notNull(), // Cached color for display
-  startedAt: integer('started_at', { mode: 'timestamp' }).notNull(),
-  endedAt: integer('ended_at', { mode: 'timestamp' }),
-  durationSeconds: integer('duration_seconds'), // Calculated when session ends (excludes paused time)
-  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
-  isPaused: integer('is_paused', { mode: 'boolean' }).notNull().default(false),
-});
-
-export type TimeTrackingSession = typeof timeTrackingSessions.$inferSelect;
-export type NewTimeTrackingSession = typeof timeTrackingSessions.$inferInsert;
-
-// Time tracking pauses - stores pause/resume history for sessions
-export const timeTrackingPauses = sqliteTable('time_tracking_pauses', {
-  id: text('id').primaryKey(), // nanoid
-  sessionId: text('session_id').notNull(), // FK to time_tracking_sessions
-  pausedAt: integer('paused_at', { mode: 'timestamp' }).notNull(),
-  resumedAt: integer('resumed_at', { mode: 'timestamp' }), // null if still paused
-});
-
-export type TimeTrackingPause = typeof timeTrackingPauses.$inferSelect;
-export type NewTimeTrackingPause = typeof timeTrackingPauses.$inferInsert;
+// Time tracking tables removed

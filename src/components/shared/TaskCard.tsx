@@ -12,10 +12,8 @@ import {
   ExternalLink,
   GripVertical,
   Pencil,
-  Play,
-  Square
 } from 'lucide-react';
-import { useTimeTrackingStore } from '@/stores/time-tracking-store';
+// Time tracking removed
 import { cn } from '@/lib/utils';
 
 function getTrelloLabelColor(color: string): string {
@@ -61,8 +59,6 @@ export interface TaskCardProps {
   showSourceIndicator?: boolean; // Show source icon and name (for Next panel)
   sourceDisplayName?: string;
 
-  // Time tracking option
-  showTimeTracking?: boolean; // Show play/stop button for time tracking (default: true)
 }
 
 export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
@@ -80,12 +76,8 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
     showDetailedMetadata = true,
     showSourceIndicator = false,
     sourceDisplayName,
-    showTimeTracking = true,
   }, ref) => {
     const [isCompleting, setIsCompleting] = useState(false);
-    const { isTracking, getActiveSession, startTracking, stopTracking, isOnBreak } = useTimeTrackingStore();
-    const isCurrentlyTracking = isTracking(item.id);
-    const activeSession = getActiveSession(item.id);
 
     const handleToggleComplete = (checked: boolean) => {
       if (checked) {
@@ -250,36 +242,6 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
           </div>
 
           <div className="flex flex-col gap-1 flex-shrink-0">
-            {/* Time tracking button */}
-            {showTimeTracking && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  "h-6 w-6 p-0 transition-opacity",
-                  isCurrentlyTracking
-                    ? "opacity-100 text-red-500 hover:text-red-600 hover:bg-red-50"
-                    : "opacity-0 group-hover:opacity-100 text-green-600 hover:text-green-700 hover:bg-green-50"
-                )}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isCurrentlyTracking && activeSession) {
-                    stopTracking(activeSession.id);
-                  } else {
-                    // Start paused if currently on break
-                    startTracking(item, isOnBreak);
-                  }
-                }}
-                title={isCurrentlyTracking ? 'Detener tiempo' : (isOnBreak ? 'Iniciar tiempo (pausado)' : 'Iniciar tiempo')}
-              >
-                {isCurrentlyTracking ? (
-                  <Square className="h-3 w-3 fill-current" />
-                ) : (
-                  <Play className="h-3 w-3 fill-current" />
-                )}
-              </Button>
-            )}
-
             {/* Edit button for app tasks */}
             {onEdit && item.sourceType === 'app' && (
               <Button

@@ -132,213 +132,7 @@ async function expandRecurringTask(
   return items;
 }
 
-// Demo data for testing without configured sources
-function generateDemoData(): { items: UnifiedCalendarItem[]; unscheduled: UnifiedCalendarItem[] } {
-  const today = new Date();
-  const weekStart = startOfWeek(today, { weekStartsOn: 1 });
-
-  // Demo source IDs
-  const demoGcalId = 'demo_gcal';
-  const demoTrelloId = 'demo_trello';
-  const demoSlackId = 'demo_slack';
-
-  const items: UnifiedCalendarItem[] = [
-    {
-      id: `${demoGcalId}:demo1`,
-      sourceInstanceId: demoGcalId,
-      sourceType: 'google_calendar',
-      title: 'Team Standup',
-      description: 'Daily sync with the engineering team',
-      start: `${format(addDays(weekStart, 1), 'yyyy-MM-dd')}T09:00:00`,
-      end: `${format(addDays(weekStart, 1), 'yyyy-MM-dd')}T09:30:00`,
-      isAllDay: false,
-      color: DEFAULT_SOURCE_COLORS.google_calendar,
-      sourceUrl: 'https://calendar.google.com',
-      metadata: {
-        type: 'google_calendar',
-        calendarName: 'Work',
-        location: 'Google Meet',
-        conferenceLink: 'https://meet.google.com/abc-defg-hij',
-      },
-    },
-    {
-      id: `${demoGcalId}:demo2`,
-      sourceInstanceId: demoGcalId,
-      sourceType: 'google_calendar',
-      title: 'Product Review',
-      description: 'Weekly product review with stakeholders',
-      start: `${format(addDays(weekStart, 3), 'yyyy-MM-dd')}T14:00:00`,
-      end: `${format(addDays(weekStart, 3), 'yyyy-MM-dd')}T15:00:00`,
-      isAllDay: false,
-      color: DEFAULT_SOURCE_COLORS.google_calendar,
-      sourceUrl: 'https://calendar.google.com',
-      metadata: {
-        type: 'google_calendar',
-        calendarName: 'Work',
-        attendees: ['alice@company.com', 'bob@company.com'],
-      },
-    },
-    {
-      id: `${demoGcalId}:demo3`,
-      sourceInstanceId: demoGcalId,
-      sourceType: 'google_calendar',
-      title: 'Dentist Appointment',
-      start: `${format(addDays(weekStart, 4), 'yyyy-MM-dd')}T10:00:00`,
-      end: `${format(addDays(weekStart, 4), 'yyyy-MM-dd')}T11:00:00`,
-      isAllDay: false,
-      color: DEFAULT_SOURCE_COLORS.google_calendar,
-      sourceUrl: 'https://calendar.google.com',
-      metadata: {
-        type: 'google_calendar',
-        calendarName: 'Personal',
-        location: '123 Main St, Suite 100',
-      },
-    },
-  ];
-
-  const unscheduled: UnifiedCalendarItem[] = [
-    {
-      id: `${demoTrelloId}:demo1`,
-      sourceInstanceId: demoTrelloId,
-      sourceType: 'trello',
-      title: 'Fix authentication bug',
-      description: 'Users are getting logged out randomly. Need to investigate token expiration.',
-      start: new Date().toISOString(),
-      isAllDay: true,
-      color: DEFAULT_SOURCE_COLORS.trello,
-      sourceUrl: 'https://trello.com/c/abc123',
-      metadata: {
-        type: 'trello',
-        boardName: 'Sprint 23',
-        listName: 'In Progress',
-        labels: [
-          { name: 'Bug', color: 'red' },
-          { name: 'High Priority', color: 'orange' },
-        ],
-        isComplete: false,
-      },
-    },
-    {
-      id: `${demoTrelloId}:demo2`,
-      sourceInstanceId: demoTrelloId,
-      sourceType: 'trello',
-      title: 'Update documentation',
-      description: 'Add API documentation for new endpoints',
-      start: new Date().toISOString(),
-      isAllDay: true,
-      color: DEFAULT_SOURCE_COLORS.trello,
-      sourceUrl: 'https://trello.com/c/def456',
-      metadata: {
-        type: 'trello',
-        boardName: 'Sprint 23',
-        listName: 'To Do',
-        labels: [{ name: 'Documentation', color: 'blue' }],
-        isComplete: false,
-      },
-    },
-    {
-      id: `${demoTrelloId}:demo3`,
-      sourceInstanceId: demoTrelloId,
-      sourceType: 'trello',
-      title: 'Review PR #234',
-      description: 'Code review for the new feature implementation',
-      start: new Date().toISOString(),
-      isAllDay: true,
-      color: DEFAULT_SOURCE_COLORS.trello,
-      sourceUrl: 'https://trello.com/c/ghi789',
-      metadata: {
-        type: 'trello',
-        boardName: 'Sprint 23',
-        listName: 'In Progress',
-        labels: [{ name: 'Review', color: 'purple' }],
-        isComplete: false,
-      },
-    },
-    {
-      id: `${demoSlackId}:unsched1`,
-      sourceInstanceId: demoSlackId,
-      sourceType: 'slack',
-      title: 'Interesting article about React Server Components',
-      start: new Date().toISOString(),
-      isAllDay: true,
-      color: DEFAULT_SOURCE_COLORS.slack,
-      sourceUrl: 'https://slack.com/archives/C456',
-      metadata: {
-        type: 'slack',
-        channelName: 'frontend',
-        savedFrom: 'link',
-        messagePreview: 'Great read about the new React patterns...',
-        savedAt: new Date().toISOString(),
-      },
-    },
-    {
-      id: `${demoSlackId}:unsched2`,
-      sourceInstanceId: demoSlackId,
-      sourceType: 'slack',
-      title: 'Follow up on client feedback',
-      start: new Date().toISOString(),
-      isAllDay: true,
-      color: DEFAULT_SOURCE_COLORS.slack,
-      sourceUrl: 'https://slack.com/archives/C789',
-      metadata: {
-        type: 'slack',
-        channelName: 'client-abc',
-        savedFrom: 'message',
-        messagePreview: 'The client mentioned they want to discuss the timeline for phase 2...',
-        savedAt: new Date().toISOString(),
-      },
-    },
-    {
-      id: `${demoSlackId}:unsched3`,
-      sourceInstanceId: demoSlackId,
-      sourceType: 'slack',
-      title: 'Design system updates discussion',
-      start: new Date().toISOString(),
-      isAllDay: true,
-      color: DEFAULT_SOURCE_COLORS.slack,
-      sourceUrl: 'https://slack.com/archives/C101',
-      metadata: {
-        type: 'slack',
-        channelName: 'design',
-        savedFrom: 'message',
-        messagePreview: 'We should consider updating our button components to match the new brand guidelines...',
-        savedAt: new Date().toISOString(),
-      },
-    },
-  ];
-
-  return { items, unscheduled };
-}
-
-// Get demo sources for filter dropdown when no real sources configured
-function getDemoSources(): SourceConfig[] {
-  return [
-    {
-      id: 'demo_gcal',
-      sourceType: 'google_calendar',
-      displayName: 'Demo Calendar',
-      color: DEFAULT_SOURCE_COLORS.google_calendar,
-      enabled: true,
-      sortOrder: 0,
-    },
-    {
-      id: 'demo_trello',
-      sourceType: 'trello',
-      displayName: 'Demo Trello',
-      color: DEFAULT_SOURCE_COLORS.trello,
-      enabled: true,
-      sortOrder: 1,
-    },
-    {
-      id: 'demo_slack',
-      sourceType: 'slack',
-      displayName: 'Demo Slack',
-      color: DEFAULT_SOURCE_COLORS.slack,
-      enabled: true,
-      sortOrder: 2,
-    },
-  ];
-}
+// Demo data removed
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -374,38 +168,11 @@ export async function GET(request: NextRequest) {
     .where(eq(sourceConfigs.enabled, true))
     .orderBy(asc(sourceConfigs.sortOrder));
 
-  // If no sources configured, return demo data
+  // If no external sources configured, return only native tasks
   if (configuredSources.length === 0) {
-    const demoData = generateDemoData();
-
-    // Apply user scheduling to demo data
-    const scheduled: UnifiedCalendarItem[] = [...demoData.items];
+    const scheduled: UnifiedCalendarItem[] = [];
     const nextItems: UnifiedCalendarItem[] = [];
     const unscheduled: UnifiedCalendarItem[] = [];
-
-    for (const item of demoData.unscheduled) {
-      const userSchedule = scheduledItemsMap.get(item.id);
-      const nextItemRecord = nextItemsMap.get(item.id);
-
-      if (userSchedule) {
-        const startDateTime = userSchedule.scheduledTime
-          ? `${userSchedule.scheduledDate}T${userSchedule.scheduledTime}`
-          : userSchedule.scheduledDate;
-        scheduled.push({
-          ...item,
-          start: startDateTime,
-          isAllDay: !userSchedule.scheduledTime,
-        });
-      } else if (nextItemRecord) {
-        // Propagate isComplete status from database
-        nextItems.push({
-          ...item,
-          isComplete: nextItemRecord.isComplete ?? item.isComplete ?? false,
-        });
-      } else {
-        unscheduled.push(item);
-      }
-    }
 
     // Add native tasks (created in the app) based on their state
     const rangeStart = parseISO(start);
@@ -429,16 +196,16 @@ export async function GET(request: NextRequest) {
 
     scheduled.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
 
-    // Build sources list (demo sources + app source if we have native tasks)
-    const demoSources = getDemoSources();
+    // Build sources list (only app source if we have native tasks)
+    const sources: SourceConfig[] = [];
     if (allNativeTasks.length > 0) {
-      demoSources.push({
+      sources.push({
         id: APP_TASKS_SOURCE_ID,
         sourceType: 'app',
         displayName: 'Mis Tareas',
         color: DEFAULT_SOURCE_COLORS.app,
         enabled: true,
-        sortOrder: demoSources.length,
+        sortOrder: 0,
       });
     }
 
@@ -446,8 +213,7 @@ export async function GET(request: NextRequest) {
       items: scheduled,
       unscheduledItems: unscheduled,
       nextItems,
-      sources: demoSources,
-      isDemo: true,
+      sources,
     });
   }
 

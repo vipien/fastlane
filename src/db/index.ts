@@ -104,28 +104,7 @@ sqlite.exec(`
   )
 `);
 
-sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS time_tracking_sessions (
-    id TEXT PRIMARY KEY NOT NULL,
-    item_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    color TEXT NOT NULL,
-    started_at INTEGER NOT NULL,
-    ended_at INTEGER,
-    duration_seconds INTEGER,
-    is_active INTEGER DEFAULT 1 NOT NULL,
-    is_paused INTEGER DEFAULT 0 NOT NULL
-  )
-`);
-
-sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS time_tracking_pauses (
-    id TEXT PRIMARY KEY NOT NULL,
-    session_id TEXT NOT NULL,
-    paused_at INTEGER NOT NULL,
-    resumed_at INTEGER
-  )
-`);
+// Time tracking tables removed
 
 // Task logs (multi-agent audit)
 sqlite.exec(`

@@ -7,7 +7,7 @@ import { CalendarHeader } from '@/components/calendar/CalendarHeader';
 import { UnifiedCalendar } from '@/components/calendar/UnifiedCalendar';
 import { FloatingActionButton } from '@/components/shared/FloatingActionButton';
 import { CreateTaskDialog } from '@/components/tasks/CreateTaskDialog';
-import { ActiveTasksWidget } from '@/components/time-tracking/ActiveTasksWidget';
+// Time tracking widget removed
 import { useCalendarStore } from '@/stores/calendar-store';
 import { Loader2 } from 'lucide-react';
 
@@ -68,7 +68,6 @@ export default function Home() {
         </div>
       </main>
 
-      <ActiveTasksWidget />
       <FloatingActionButton onClick={handleFabClick} />
 
       <CreateTaskDialog

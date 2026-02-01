@@ -22,7 +22,6 @@ export function SourceFilterDropdown() {
     toggleSourceById,
     enableAllSources,
     disableAllSources,
-    isDemo,
   } = useCalendarStore();
 
   // Calculate item counts per source
@@ -123,11 +122,6 @@ export function SourceFilterDropdown() {
                 <Button variant="ghost" size="sm" className="w-full justify-start gap-2 text-muted-foreground">
                   <Settings className="h-4 w-4" />
                   Manage Sources
-                  {isDemo && (
-                    <span className="ml-auto text-xs bg-amber-500/10 text-amber-600 px-1.5 py-0.5 rounded">
-                      Demo
-                    </span>
-                  )}
                 </Button>
               </Link>
             </div>

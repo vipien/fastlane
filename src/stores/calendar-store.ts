@@ -14,7 +14,6 @@ interface CalendarState {
   sourceConfigs: SourceConfig[];
   isLoading: boolean;
   error: string | null;
-  isDemo: boolean;
 
   // Filters - Set of enabled source instance IDs
   enabledSourceIds: Set<string>;
@@ -57,7 +56,6 @@ export const useCalendarStore = create<CalendarState>()(
       sourceConfigs: [],
       isLoading: false,
       error: null,
-      isDemo: false,
       enabledSourceIds: new Set<string>(),
       currentView: 'dayGridMonth',
       currentDate: new Date(),
@@ -115,7 +113,6 @@ export const useCalendarStore = create<CalendarState>()(
             unscheduledItems: data.unscheduledItems || [],
             nextItems: data.nextItems || [],
             sourceConfigs: sources,
-            isDemo: data.isDemo || false,
             isLoading: false,
             // Only update enabledSourceIds if it actually changed to prevent re-renders
             ...(idsChanged ? { enabledSourceIds: newEnabledSourceIds } : {}),
