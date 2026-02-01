@@ -375,6 +375,7 @@ export function UnscheduledPanel() {
                       showColoredBorder={true}
                       sourceColor={sourceConfig?.color}
                       showDetailedMetadata={true}
+                      showTimeTracking={false}
                       ref={(el) => {
                         if (el) cardRefs.current.set(item.id, el);
                         else cardRefs.current.delete(item.id);
@@ -450,6 +451,7 @@ export function UnscheduledPanel() {
                               onEdit={item.sourceType === 'app' ? () => setEditingTask(item) : undefined}
                               dragDataAttribute="data-dragging-unscheduled-item"
                               showDetailedMetadata={true}
+                              showTimeTracking={false}
                               ref={(el) => {
                                 if (el) cardRefs.current.set(item.id, el);
                                 else cardRefs.current.delete(item.id);

@@ -66,6 +66,9 @@ export interface TaskCardProps {
   showDetailedMetadata?: boolean; // Show full metadata (board/list for Trello, project for JIRA)
   showSourceIndicator?: boolean; // Show source icon and name (for Next panel)
   sourceDisplayName?: string;
+
+  // Time tracking option
+  showTimeTracking?: boolean; // Show play/stop button for time tracking (default: true)
 }
 
 export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
@@ -86,6 +89,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
     showDetailedMetadata = true,
     showSourceIndicator = false,
     sourceDisplayName,
+    showTimeTracking = true,
   }, ref) => {
     const [isCompleting, setIsCompleting] = useState(false);
     const { isTracking, getActiveSession, startTracking, stopTracking, isOnBreak } = useTimeTrackingStore();
@@ -257,32 +261,34 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
 
           <div className="flex flex-col gap-1 flex-shrink-0">
             {/* Time tracking button */}
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn(
-                "h-6 w-6 p-0 transition-opacity",
-                isCurrentlyTracking
-                  ? "opacity-100 text-red-500 hover:text-red-600 hover:bg-red-50"
-                  : "opacity-0 group-hover:opacity-100 text-green-600 hover:text-green-700 hover:bg-green-50"
-              )}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isCurrentlyTracking && activeSession) {
-                  stopTracking(activeSession.id);
-                } else {
-                  // Start paused if currently on break
-                  startTracking(item, isOnBreak);
-                }
-              }}
-              title={isCurrentlyTracking ? 'Detener tiempo' : (isOnBreak ? 'Iniciar tiempo (pausado)' : 'Iniciar tiempo')}
-            >
-              {isCurrentlyTracking ? (
-                <Square className="h-3 w-3 fill-current" />
-              ) : (
-                <Play className="h-3 w-3 fill-current" />
-              )}
-            </Button>
+            {showTimeTracking && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className={cn(
+                  "h-6 w-6 p-0 transition-opacity",
+                  isCurrentlyTracking
+                    ? "opacity-100 text-red-500 hover:text-red-600 hover:bg-red-50"
+                    : "opacity-0 group-hover:opacity-100 text-green-600 hover:text-green-700 hover:bg-green-50"
+                )}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isCurrentlyTracking && activeSession) {
+                    stopTracking(activeSession.id);
+                  } else {
+                    // Start paused if currently on break
+                    startTracking(item, isOnBreak);
+                  }
+                }}
+                title={isCurrentlyTracking ? 'Detener tiempo' : (isOnBreak ? 'Iniciar tiempo (pausado)' : 'Iniciar tiempo')}
+              >
+                {isCurrentlyTracking ? (
+                  <Square className="h-3 w-3 fill-current" />
+                ) : (
+                  <Play className="h-3 w-3 fill-current" />
+                )}
+              </Button>
+            )}
 
             {/* Priority popover */}
             {onPriorityChange && (

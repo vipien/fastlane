@@ -46,7 +46,7 @@ import {
 
 // Agent options for multi-agent assignment
 const AGENT_OPTIONS = [
-  { id: '', label: 'Unassigned' },
+  { id: 'unassigned', label: 'Unassigned' },
   { id: 'lara', label: 'Lara' },
   { id: 'neo', label: 'Neo' },
   { id: 'vera', label: 'Vera' },
@@ -395,9 +395,9 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
               <Users className="h-4 w-4 text-muted-foreground shrink-0" />
               <span className="text-sm font-medium shrink-0">Asignado a:</span>
               <Select
-                value={appMeta.agentId || ''}
+                value={appMeta.agentId || 'unassigned'}
                 onValueChange={(val) =>
-                  handleUpdateAppTask({ agentId: val === '' ? null : val })
+                  handleUpdateAppTask({ agentId: val === 'unassigned' ? null : val })
                 }
                 disabled={isSaving}
               >
