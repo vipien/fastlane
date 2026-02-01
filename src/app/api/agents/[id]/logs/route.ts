@@ -9,15 +9,15 @@ import { getGatewayClient, initGatewayClient } from '@/lib/gateway';
 import { loadGatewayConfig } from '@/lib/gateway/config';
 import type { AgentLog, SessionMessage, ContentBlock } from '@/lib/gateway/types';
 
-// Session key mapping
-const AGENT_SESSION_KEYS: Record<string, string> = {
-  lara: 'agent:main:main',
-  neo: 'agent:neo:main',
-  vera: 'agent:vera:main',
-  max: 'agent:max:main',
-  mia: 'agent:mia:main',
-  atlas: 'agent:atlas:main',
-};
+/**
+ * Build session key from agent ID
+ * Pattern: agent:<id>:main (special case: 'lara' -> 'agent:main:main')
+ */
+function buildSessionKey(agentId: string): string {
+  // Special case: lara maps to main session
+  const normalizedId = agentId === 'lara' ? 'main' : agentId;
+  return `agent:${normalizedId}:main`;
+}
 
 /**
  * Extract text content from message content blocks
@@ -93,14 +93,8 @@ export async function GET(
   const { searchParams } = new URL(request.url);
   const limit = parseInt(searchParams.get('limit') || '200', 10);
 
-  // Validate agent ID
-  const sessionKey = AGENT_SESSION_KEYS[agentId];
-  if (!sessionKey) {
-    return NextResponse.json(
-      { error: `Unknown agent: ${agentId}` },
-      { status: 404 }
-    );
-  }
+  // Build session key from agent ID (accepts any agent)
+  const sessionKey = buildSessionKey(agentId);
 
   try {
     // Ensure Gateway client is connected

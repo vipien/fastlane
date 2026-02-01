@@ -72,6 +72,7 @@ sqlite.exec(`
     id TEXT PRIMARY KEY NOT NULL,
     title TEXT NOT NULL,
     description TEXT,
+    source TEXT NOT NULL DEFAULT 'native',
     is_complete INTEGER DEFAULT 0,
     completed_at INTEGER,
     agent_id TEXT,
@@ -99,6 +100,43 @@ sqlite.exec(`
     modified_description TEXT,
     modified_date TEXT,
     modified_time TEXT,
+    created_at INTEGER,
+    updated_at INTEGER
+  )
+`);
+
+// Kanban boards
+sqlite.exec(`
+  CREATE TABLE IF NOT EXISTS boards (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT,
+    lead_agent_id TEXT,
+    created_at INTEGER
+  )
+`);
+
+sqlite.exec(`
+  CREATE TABLE IF NOT EXISTS columns (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    "order" INTEGER NOT NULL,
+    color TEXT,
+    wip_limit INTEGER,
+    agent_ids TEXT,
+    created_at INTEGER
+  )
+`);
+
+sqlite.exec(`
+  CREATE TABLE IF NOT EXISTS board_cards (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    board_id TEXT NOT NULL,
+    column_id TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    assignee_agent_id TEXT,
     created_at INTEGER,
     updated_at INTEGER
   )
@@ -133,6 +171,7 @@ function addColumnIfNotExists(table: string, column: string, type: string) {
 }
 
 // Migration: Add multi-agent columns to native_tasks
+addColumnIfNotExists('native_tasks', 'source', "TEXT NOT NULL DEFAULT 'native'");
 addColumnIfNotExists('native_tasks', 'agent_id', 'TEXT');
 addColumnIfNotExists('native_tasks', 'started_at', 'INTEGER');
 addColumnIfNotExists('native_tasks', 'failed_at', 'INTEGER');

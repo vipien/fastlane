@@ -329,6 +329,23 @@ export class GatewayWSClient extends EventEmitter {
   }
 
   /**
+   * Get list of configured agents from Gateway
+   * Returns: { defaultId, mainKey, scope, agents: [{ id, name?, identity? }] }
+   */
+  async agentsList(): Promise<{
+    defaultId: string;
+    mainKey?: string;
+    scope: string;
+    agents: Array<{
+      id: string;
+      name?: string;
+      identity?: { name?: string; theme?: string; emoji?: string; avatar?: string; avatarUrl?: string };
+    }>;
+  }> {
+    return this.request('agents.list', {});
+  }
+
+  /**
    * Get chat history for a session
    */
   async chatHistory(params: {

@@ -2,22 +2,13 @@
  * GET /api/agents
  * 
  * Returns list of OpenClaw agents with status derived from Gateway sessions.
+ * Dynamically fetches agents from Gateway configuration (no hardcoded mapping).
  */
 
 import { NextResponse } from 'next/server';
 import { getGatewayClient, initGatewayClient } from '@/lib/gateway';
-import { loadGatewayConfig } from '@/lib/gateway/config';
+import { loadGatewayConfig, getDefaultAgentModel } from '@/lib/gateway/config';
 import type { Agent, AgentStatus, Session } from '@/lib/gateway/types';
-
-// Agent ID mapping (session key patterns)
-const AGENT_MAPPING: Record<string, { name: string; sessionKeyPattern: string }> = {
-  lara: { name: 'Lara', sessionKeyPattern: 'agent:main:main' },
-  neo: { name: 'Neo', sessionKeyPattern: 'agent:neo:main' },
-  vera: { name: 'Vera', sessionKeyPattern: 'agent:vera:main' },
-  max: { name: 'Max', sessionKeyPattern: 'agent:max:main' },
-  mia: { name: 'Mia', sessionKeyPattern: 'agent:mia:main' },
-  atlas: { name: 'Atlas', sessionKeyPattern: 'agent:atlas:main' },
-};
 
 /**
  * Derive agent status from session updatedAt
@@ -32,37 +23,20 @@ function deriveStatus(updatedAt: number): AgentStatus {
 }
 
 /**
- * Extract agent ID from session key
+ * Build session key from agent ID
+ * Pattern: agent:<id>:main
  */
-function extractAgentId(sessionKey: string): string | null {
-  // Pattern: agent:<id>:main
-  const match = sessionKey.match(/^agent:([^:]+):main$/);
-  if (!match) return null;
-  
-  // Special case: 'main' agent ID maps to 'lara'
-  const rawId = match[1];
-  return rawId === 'main' ? 'lara' : rawId;
+function buildSessionKey(agentId: string): string {
+  return `agent:${agentId}:main`;
 }
 
 /**
- * Map session to Agent
+ * Extract agent ID from session key
+ * Pattern: agent:<id>:main
  */
-function sessionToAgent(session: Session): Agent | null {
-  const agentId = extractAgentId(session.key);
-  if (!agentId) return null;
-
-  const mapping = AGENT_MAPPING[agentId];
-  if (!mapping) return null;
-
-  return {
-    id: agentId,
-    name: mapping.name,
-    sessionKey: session.key,
-    status: deriveStatus(session.updatedAt),
-    lastSeen: new Date(session.updatedAt).toISOString(),
-    model: session.model,
-    totalTokens: session.totalTokens,
-  };
+function extractAgentIdFromSessionKey(sessionKey: string): string | null {
+  const match = sessionKey.match(/^agent:([^:]+):main$/);
+  return match ? match[1] : null;
 }
 
 // Gateway client initialization state
@@ -95,35 +69,90 @@ export async function GET() {
     await ensureGatewayConnected();
     const client = getGatewayClient();
 
-    // Get sessions from Gateway
-    const result = await client.sessionsList({
-      limit: 100,
-      activeMinutes: 60 * 24 * 7, // Last 7 days
-    });
+    // Fetch agents configuration and sessions in parallel
+    const [agentsResult, sessionsResult] = await Promise.all([
+      client.agentsList(),
+      client.sessionsList({
+        limit: 100,
+        activeMinutes: 60 * 24 * 7, // Last 7 days
+      }),
+    ]);
 
-    // Filter and map to agents
-    const agents: Agent[] = [];
-    const seenAgentIds = new Set<string>();
-
-    for (const session of result.sessions) {
-      const agent = sessionToAgent(session);
-      if (agent && !seenAgentIds.has(agent.id)) {
-        agents.push(agent);
-        seenAgentIds.add(agent.id);
+    // Build a map of session keys to session data for quick lookup
+    const sessionMap = new Map<string, Session>();
+    for (const session of sessionsResult.sessions) {
+      const agentId = extractAgentIdFromSessionKey(session.key);
+      if (agentId) {
+        sessionMap.set(agentId, session);
       }
     }
 
-    // Add offline agents that weren't found
-    for (const [agentId, mapping] of Object.entries(AGENT_MAPPING)) {
-      if (!seenAgentIds.has(agentId)) {
+    // Get default model from Gateway config
+    const defaultModel = getDefaultAgentModel();
+
+    // Map configured agents to Agent objects with live status
+    const agents: Agent[] = [];
+    const seenAgentIds = new Set<string>();
+
+    for (const configAgent of agentsResult.agents) {
+      const agentId = configAgent.id;
+      if (!agentId || seenAgentIds.has(agentId)) {
+        continue; // Skip duplicates or invalid entries
+      }
+      seenAgentIds.add(agentId);
+
+      // Determine display name: prefer identity.name, then agent name, then capitalize ID
+      const displayName = configAgent.identity?.name || configAgent.name || capitalizeFirst(agentId);
+      
+      // Build session key from pattern
+      const sessionKey = buildSessionKey(agentId);
+
+      // Check if there's a live session for this agent
+      const session = sessionMap.get(agentId);
+
+      if (session) {
+        // Agent has an active session - use session model or fall back to default
         agents.push({
           id: agentId,
-          name: mapping.name,
-          sessionKey: mapping.sessionKeyPattern,
+          name: displayName,
+          sessionKey: session.key,
+          status: deriveStatus(session.updatedAt),
+          lastSeen: new Date(session.updatedAt).toISOString(),
+          model: session.model || defaultModel,
+          totalTokens: session.totalTokens,
+        });
+      } else {
+        // Agent is offline (no active session) - show configured/default model
+        agents.push({
+          id: agentId,
+          name: displayName,
+          sessionKey,
           status: 'offline',
           lastSeen: new Date(0).toISOString(),
+          model: defaultModel,
         });
       }
+    }
+
+    // Also check for any agent sessions that might not be in agents.list
+    // (e.g., dynamically created agents or agents with active sessions)
+    for (const session of sessionsResult.sessions) {
+      const agentId = extractAgentIdFromSessionKey(session.key);
+      if (!agentId || seenAgentIds.has(agentId)) {
+        continue;
+      }
+
+      // This is an agent session not in the configured list
+      seenAgentIds.add(agentId);
+      agents.push({
+        id: agentId,
+        name: capitalizeFirst(agentId),
+        sessionKey: session.key,
+        status: deriveStatus(session.updatedAt),
+        lastSeen: new Date(session.updatedAt).toISOString(),
+        model: session.model || defaultModel,
+        totalTokens: session.totalTokens,
+      });
     }
 
     // Sort by name
@@ -147,4 +176,12 @@ export async function GET() {
       { status: 500 }
     );
   }
+}
+
+/**
+ * Capitalize first letter of a string
+ */
+function capitalizeFirst(str: string): string {
+  if (!str) return '';
+  return str.charAt(0).toUpperCase() + str.slice(1);
 }

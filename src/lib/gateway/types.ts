@@ -215,6 +215,21 @@ export interface Agent {
   totalTokens?: number;
 }
 
+/**
+ * Agent configuration from Gateway agents.list
+ */
+export interface GatewayAgentConfig {
+  id: string;
+  name?: string;
+  identity?: {
+    name?: string;
+    theme?: string;
+    emoji?: string;
+    avatar?: string;
+    avatarUrl?: string;
+  };
+}
+
 export interface AgentLog {
   at: string;           // ISO timestamp
   role: 'user' | 'assistant';

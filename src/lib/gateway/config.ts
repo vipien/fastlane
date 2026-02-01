@@ -81,3 +81,38 @@ export function isGatewayConfigured(): boolean {
     return false;
   }
 }
+
+interface FullOpenClawConfig {
+  agents?: {
+    defaults?: {
+      model?: string | { primary?: string };
+    };
+  };
+}
+
+/**
+ * Get the default model from OpenClaw config
+ * Returns the primary model or a fallback
+ */
+export function getDefaultAgentModel(): string {
+  try {
+    if (!fs.existsSync(OPENCLAW_CONFIG_PATH)) {
+      return 'kimi-coding/kimi-k2-thinking';
+    }
+
+    const rawConfig = fs.readFileSync(OPENCLAW_CONFIG_PATH, 'utf-8');
+    const config: FullOpenClawConfig = JSON.parse(rawConfig);
+
+    const model = config.agents?.defaults?.model;
+    if (typeof model === 'string') {
+      return model;
+    }
+    if (typeof model === 'object' && model?.primary) {
+      return model.primary;
+    }
+
+    return 'kimi-coding/kimi-k2-thinking';
+  } catch {
+    return 'kimi-coding/kimi-k2-thinking';
+  }
+}
