@@ -114,6 +114,13 @@ export const nativeTasks = sqliteTable('native_tasks', {
   description: text('description'),
   isComplete: integer('is_complete', { mode: 'boolean' }).default(false),
   completedAt: integer('completed_at', { mode: 'timestamp' }),
+
+  // Multi-agent fields (MVP v3)
+  agentId: text('agent_id'), // "neo" | "lara" | null (no FK)
+  startedAt: integer('started_at', { mode: 'timestamp' }),
+  failedAt: integer('failed_at', { mode: 'timestamp' }),
+  lastError: text('last_error'),
+
   // State determines where the task appears: unscheduled (inbox), next, or scheduled
   state: text('state').notNull().default('unscheduled'), // 'unscheduled' | 'next' | 'scheduled'
   // For scheduled tasks
