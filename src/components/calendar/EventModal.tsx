@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -21,11 +21,14 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Input } from '@/components/ui/input';
 import { JiraStatusDropdown } from '@/components/jira/JiraStatusDropdown';
 import { TrelloListDropdown } from '@/components/trello/TrelloListDropdown';
 import { FibonacciSelector } from '@/components/priority/FibonacciSelector';
 import { EisenhowerMatrix } from '@/components/priority/EisenhowerMatrix';
-import { TaskTimeline } from '@/components/tasks/TaskTimeline';
+// TaskTimeline removed - logs are now rendered inline in the Log tab
 import {
   UnifiedCalendarItem,
   SOURCE_TYPE_LABELS,
@@ -67,12 +70,55 @@ import {
   CircleDot,
   AlertTriangle,
   Flag,
+  User,
+  Bot,
+  Send,
+  Loader2,
 } from 'lucide-react';
 
 interface EventModalProps {
   event: UnifiedCalendarItem | null;
   open: boolean;
   onClose: () => void;
+}
+
+interface LogEntry {
+  id: string;
+  taskId: string;
+  type: string;
+  agent: string | null;
+  at: string;
+  message: string | null;
+}
+
+interface ParsedAgent {
+  id?: string;
+  name?: string;
+  type?: 'user' | 'agent';
+}
+
+function parseAgent(agentJson: string | null): ParsedAgent | null {
+  if (!agentJson) return null;
+  try {
+    return JSON.parse(agentJson);
+  } catch {
+    return null;
+  }
+}
+
+function formatRelativeTime(iso: string): string {
+  const date = new Date(iso);
+  const now = Date.now();
+  const diffMs = now - date.getTime();
+  const diffSec = Math.floor(diffMs / 1000);
+  if (diffSec < 60) return 'ahora';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `hace ${diffMin}m`;
+  const diffHrs = Math.floor(diffMin / 60);
+  if (diffHrs < 24) return `hace ${diffHrs}h`;
+  const diffDays = Math.floor(diffHrs / 24);
+  if (diffDays < 7) return `hace ${diffDays}d`;
+  return date.toLocaleDateString('es', { day: 'numeric', month: 'short' });
 }
 
 export function EventModal({ event: eventProp, open, onClose }: EventModalProps) {
@@ -92,8 +138,71 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Activity log state
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [newMessage, setNewMessage] = useState('');
+  const [isSendingLog, setIsSendingLog] = useState(false);
+
   // Get priority data for this event
   const priority = usePriority(eventProp?.id || '');
+
+  // Fetch logs when modal opens for app tasks
+  useEffect(() => {
+    if (open && eventProp?.sourceType === 'app') {
+      const meta = eventProp.metadata as AppMetadata;
+      const taskId = meta.parentTaskId || eventProp.id;
+      fetchLogs(taskId);
+    }
+    if (!open) {
+      setLogs([]);
+      setNewMessage('');
+    }
+  }, [open, eventProp]);
+
+  const fetchLogs = async (taskId: string) => {
+    setLogsLoading(true);
+    try {
+      const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/logs`);
+      if (res.ok) {
+        const data = await res.json();
+        setLogs(data.logs || []);
+      }
+    } catch (err) {
+      console.error('Error fetching logs:', err);
+    } finally {
+      setLogsLoading(false);
+    }
+  };
+
+  const handleSendLog = async () => {
+    if (!newMessage.trim() || !eventProp) return;
+    const meta = eventProp.metadata as AppMetadata;
+    const taskId = meta.parentTaskId || eventProp.id;
+    setIsSendingLog(true);
+
+    try {
+      const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/logs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: newMessage.trim(),
+          authorType: 'user',
+          authorId: 'user',
+          authorName: 'Usuario',
+        }),
+      });
+
+      if (res.ok) {
+        setNewMessage('');
+        fetchLogs(taskId);
+      }
+    } catch (err) {
+      console.error('Error sending log:', err);
+    } finally {
+      setIsSendingLog(false);
+    }
+  };
 
   if (!eventProp) return null;
 
@@ -447,17 +556,207 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
             <div className="text-xs text-muted-foreground">
               Creada el {format(new Date(appMeta.createdAt), 'PPP')}
             </div>
-
-            {/* Task Timeline / History */}
-            <Separator className="my-4" />
-            <div className="space-y-2">
-              <h4 className="text-sm font-medium">Historial</h4>
-              <TaskTimeline taskId={appMeta.parentTaskId || event.id} />
-            </div>
           </div>
         );
     }
   };
+
+  // Render the details content (shared between tabbed and non-tabbed views)
+  const renderDetailsContent = () => (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Calendar className="h-4 w-4" />
+        <span>
+          {event.isAllDay
+            ? format(new Date(event.start), 'EEEE, MMMM d, yyyy')
+            : `${format(new Date(event.start), 'EEEE, MMMM d, yyyy h:mm a')}${
+                event.end ? ` - ${format(new Date(event.end), 'h:mm a')}` : ''
+              }`}
+        </span>
+      </div>
+
+      {event.description && (
+        <div className="text-sm text-muted-foreground whitespace-pre-wrap max-h-48 overflow-y-auto bg-muted/50 p-3 rounded-md">
+          {formatDescription(event.description)}
+        </div>
+      )}
+
+      {renderMetadata()}
+
+      {/* Priority Section - for non-Google Calendar items */}
+      {event.sourceType !== 'google_calendar' && (
+        <>
+          <Separator />
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Flag className="h-4 w-4 text-muted-foreground" />
+                <span className="font-medium text-sm">Prioridad</span>
+              </div>
+              {hasPriority && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-xs text-muted-foreground hover:text-destructive"
+                  onClick={handleClearPriority}
+                >
+                  Limpiar
+                </Button>
+              )}
+            </div>
+
+            {/* Eisenhower Matrix */}
+            <div className="space-y-3">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                Matriz de Eisenhower
+              </span>
+              <div className="flex justify-center py-2">
+                <EisenhowerMatrix
+                  selectedQuadrant={currentQuadrant}
+                  onSelect={handleQuadrantChange}
+                />
+              </div>
+            </div>
+
+            {/* Custom Score */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  Puntuación
+                </span>
+                {currentScore !== undefined && (
+                  <span className="text-sm font-semibold text-primary">
+                    Score: {currentScore}
+                  </span>
+                )}
+              </div>
+              <div className="space-y-2">
+                <FibonacciSelector
+                  label="Impacto (×3)"
+                  value={impactScore}
+                  onChange={(value) => handleScoreChange({ impactScore: value })}
+                />
+                <FibonacciSelector
+                  label="Urgencia (×2)"
+                  value={urgencyScore}
+                  onChange={(value) => handleScoreChange({ urgencyScore: value })}
+                />
+                <FibonacciSelector
+                  label="Esfuerzo (−1)"
+                  value={effortScore}
+                  onChange={(value) => handleScoreChange({ effortScore: value })}
+                />
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {event.sourceType === 'app' ? (
+        <div className="pt-4 border-t">
+          <Button
+            variant="destructive"
+            className="w-full"
+            onClick={() => setShowDeleteConfirm(true)}
+            disabled={isDeleting}
+          >
+            {isDeleting ? 'Eliminando...' : 'Eliminar tarea'}
+          </Button>
+        </div>
+      ) : (
+        showExternalLink && (
+          <div className="pt-4 border-t">
+            <Button asChild className="w-full">
+              <a href={event.sourceUrl} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="h-4 w-4 mr-2" />
+                Open in {SOURCE_TYPE_LABELS[event.sourceType]}
+              </a>
+            </Button>
+          </div>
+        )
+      )}
+    </div>
+  );
+
+  // Render the log tab content
+  const renderLogContent = () => (
+    <div className="space-y-4">
+      <ScrollArea className="h-[300px] pr-4">
+        {logsLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : logs.length === 0 ? (
+          <div className="text-center text-sm text-muted-foreground py-8">
+            No hay actividad aún
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {logs.map((log) => {
+              const agent = parseAgent(log.agent);
+              const isUser = agent?.type === 'user';
+              return (
+                <div key={log.id} className="flex gap-3">
+                  <div className={cn(
+                    "h-8 w-8 rounded-full flex items-center justify-center shrink-0",
+                    isUser ? "bg-primary/10" : "bg-muted"
+                  )}>
+                    {isUser ? (
+                      <User className="h-4 w-4 text-primary" />
+                    ) : (
+                      <Bot className="h-4 w-4 text-muted-foreground" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-sm">
+                        {agent?.name || 'Sistema'}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {formatRelativeTime(log.at)}
+                      </span>
+                    </div>
+                    {log.message && (
+                      <p className="text-sm text-muted-foreground mt-0.5">
+                        {log.message}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </ScrollArea>
+
+      {/* New message input */}
+      <div className="flex gap-2 pt-2 border-t">
+        <Input
+          placeholder="Escribe un mensaje..."
+          value={newMessage}
+          onChange={(e) => setNewMessage(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              handleSendLog();
+            }
+          }}
+          disabled={isSendingLog}
+        />
+        <Button
+          size="icon"
+          onClick={handleSendLog}
+          disabled={!newMessage.trim() || isSendingLog}
+        >
+          {isSendingLog ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Send className="h-4 w-4" />
+          )}
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -474,119 +773,22 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
           <DialogTitle className="text-xl">{event.title}</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Calendar className="h-4 w-4" />
-            <span>
-              {event.isAllDay
-                ? format(new Date(event.start), 'EEEE, MMMM d, yyyy')
-                : `${format(new Date(event.start), 'EEEE, MMMM d, yyyy h:mm a')}${
-                    event.end ? ` - ${format(new Date(event.end), 'h:mm a')}` : ''
-                  }`}
-            </span>
-          </div>
-
-          {event.description && (
-            <div className="text-sm text-muted-foreground whitespace-pre-wrap max-h-48 overflow-y-auto bg-muted/50 p-3 rounded-md">
-              {formatDescription(event.description)}
-            </div>
-          )}
-
-          {renderMetadata()}
-
-          {/* Priority Section - for non-Google Calendar items */}
-          {event.sourceType !== 'google_calendar' && (
-            <>
-              <Separator />
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Flag className="h-4 w-4 text-muted-foreground" />
-                    <span className="font-medium text-sm">Prioridad</span>
-                  </div>
-                  {hasPriority && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 px-2 text-xs text-muted-foreground hover:text-destructive"
-                      onClick={handleClearPriority}
-                    >
-                      Limpiar
-                    </Button>
-                  )}
-                </div>
-
-                {/* Eisenhower Matrix */}
-                <div className="space-y-3">
-                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                    Matriz de Eisenhower
-                  </span>
-                  <div className="flex justify-center py-2">
-                    <EisenhowerMatrix
-                      selectedQuadrant={currentQuadrant}
-                      onSelect={handleQuadrantChange}
-                    />
-                  </div>
-                </div>
-
-                {/* Custom Score */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                      Puntuación
-                    </span>
-                    {currentScore !== undefined && (
-                      <span className="text-sm font-semibold text-primary">
-                        Score: {currentScore}
-                      </span>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <FibonacciSelector
-                      label="Impacto (×3)"
-                      value={impactScore}
-                      onChange={(value) => handleScoreChange({ impactScore: value })}
-                    />
-                    <FibonacciSelector
-                      label="Urgencia (×2)"
-                      value={urgencyScore}
-                      onChange={(value) => handleScoreChange({ urgencyScore: value })}
-                    />
-                    <FibonacciSelector
-                      label="Esfuerzo (−1)"
-                      value={effortScore}
-                      onChange={(value) => handleScoreChange({ effortScore: value })}
-                    />
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {event.sourceType === 'app' ? (
-            <div className="pt-4 border-t">
-              <Button
-                variant="destructive"
-                className="w-full"
-                onClick={() => setShowDeleteConfirm(true)}
-                disabled={isDeleting}
-              >
-                {isDeleting ? 'Eliminando...' : 'Eliminar tarea'}
-              </Button>
-            </div>
-          ) : (
-            showExternalLink && (
-              <div className="pt-4 border-t">
-                <Button asChild className="w-full">
-                  <a href={event.sourceUrl} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink className="h-4 w-4 mr-2" />
-                    Open in {SOURCE_TYPE_LABELS[event.sourceType]}
-                  </a>
-                </Button>
-              </div>
-            )
-          )}
-        </div>
+        {event.sourceType === 'app' ? (
+          <Tabs defaultValue="detalles" className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="detalles">Detalles</TabsTrigger>
+              <TabsTrigger value="log">Log</TabsTrigger>
+            </TabsList>
+            <TabsContent value="detalles" className="mt-4">
+              {renderDetailsContent()}
+            </TabsContent>
+            <TabsContent value="log" className="mt-4">
+              {renderLogContent()}
+            </TabsContent>
+          </Tabs>
+        ) : (
+          renderDetailsContent()
+        )}
       </DialogContent>
 
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
