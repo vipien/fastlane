@@ -68,31 +68,6 @@ export const nextItems = sqliteTable('next_items', {
 export type NextItem = typeof nextItems.$inferSelect;
 export type NewNextItem = typeof nextItems.$inferInsert;
 
-// Item priorities - stores priority data for any item (scheduled, next, or unscheduled)
-export const itemPriorities = sqliteTable('item_priorities', {
-  itemId: text('item_id').primaryKey(), // e.g., "trello_abc:cardId" or "jira_xyz:issueKey"
-
-  // Eisenhower Matrix fields
-  isUrgent: integer('is_urgent', { mode: 'boolean' }),
-  isImportant: integer('is_important', { mode: 'boolean' }),
-
-  // Custom Score fields (Fibonacci: 1, 2, 3, 5, 8)
-  impactScore: integer('impact_score'),
-  urgencyScore: integer('urgency_score'),
-  effortScore: integer('effort_score'),
-  computedScore: integer('computed_score'), // Cached: impact*3 + urgency*2 - effort*1
-
-  // Reference data for orphan detection
-  sourceInstanceId: text('source_instance_id').notNull(),
-  sourceType: text('source_type').notNull(),
-
-  createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-});
-
-export type ItemPriority = typeof itemPriorities.$inferSelect;
-export type NewItemPriority = typeof itemPriorities.$inferInsert;
-
 // Task logs - audit/event stream for native_tasks (multi-agent)
 export const taskLogs = sqliteTable('task_logs', {
   id: text('id').primaryKey(), // nanoid

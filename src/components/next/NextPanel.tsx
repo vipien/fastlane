@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { useCalendarStore, useSortedNextItems, usePriorities } from '@/stores/calendar-store';
+import { useCalendarStore, useSortedNextItems } from '@/stores/calendar-store';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { EventModal } from '@/components/calendar/EventModal';
 import { TaskCard } from '@/components/shared/TaskCard';
-import { SortDropdown } from '@/components/priority/SortDropdown';
+// SortDropdown removed - Priority system removed
 import { UnifiedCalendarItem } from '@/types';
 import {
   ChevronLeft,
@@ -47,10 +47,7 @@ export function NextPanel() {
 
   const panelRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const { moveToNext, scheduleItem, sourceConfigs, toggleItemComplete, completeSlackItem, transitionJiraItem, sortField, sortDirection, setSortField, setSortDirection, setPriority, removePriority, refreshSources } = useCalendarStore();
-
-  // Get priorities map
-  const priorities = usePriorities();
+  const { moveToNext, scheduleItem, sourceConfigs, toggleItemComplete, completeSlackItem, transitionJiraItem, refreshSources } = useCalendarStore();
 
   // Handle resize
   const handleResizeStart = useCallback((e: React.MouseEvent) => {
@@ -273,12 +270,6 @@ export function NextPanel() {
         <div className="flex items-center gap-1">
           {isOpen && (
             <>
-              <SortDropdown
-                sortField={sortField}
-                sortDirection={sortDirection}
-                onSortFieldChange={setSortField}
-                onSortDirectionChange={setSortDirection}
-              />
               <Button
                 variant="ghost"
                 size="sm"
@@ -341,9 +332,6 @@ export function NextPanel() {
                       key={item.id}
                       item={item}
                       isHighlighted={recentlyAddedId === item.id}
-                      priority={priorities.get(item.id)}
-                      onPriorityChange={(data) => setPriority(item.id, data)}
-                      onPriorityClear={() => removePriority(item.id)}
                       onToggleComplete={
                         item.sourceType === 'trello' || item.sourceType === 'jira' || item.sourceType === 'app'
                           ? (isComplete) => toggleItemComplete(item.id, isComplete)

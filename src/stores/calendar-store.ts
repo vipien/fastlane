@@ -1,13 +1,10 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
-import { UnifiedCalendarItem, SourceConfig, SourceType, TrelloMetadata, JiraMetadata, AppMetadata, ItemPriorityData, FibonacciScore, computePriorityScore, getEisenhowerQuadrant } from '@/types';
+import { UnifiedCalendarItem, SourceConfig, SourceType, TrelloMetadata, JiraMetadata, AppMetadata } from '@/types';
 import { startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 import { useMemo } from 'react';
 import { toast } from 'sonner';
-
-// Sort field options for priority sorting
-export type PrioritySortField = 'default' | 'priority-score' | 'eisenhower' | 'impact' | 'urgency' | 'effort';
 
 interface CalendarState {
   // Data
@@ -19,19 +16,12 @@ interface CalendarState {
   error: string | null;
   isDemo: boolean;
 
-  // Priority data
-  priorities: Map<string, ItemPriorityData>;
-
   // Filters - Set of enabled source instance IDs
   enabledSourceIds: Set<string>;
 
   // View state
   currentView: 'dayGridMonth' | 'timeGridWeek' | 'timeGridDay';
   currentDate: Date;
-
-  // Sorting state
-  sortField: PrioritySortField;
-  sortDirection: 'asc' | 'desc';
 
   // Actions
   fetchItems: () => Promise<void>;
@@ -52,12 +42,6 @@ interface CalendarState {
   transitionJiraItem: (itemId: string, transitionId: string, transitionName: string, toStatus: string, toCategory: string) => Promise<void>;
   moveTrelloCard: (itemId: string, listId: string, listName: string) => Promise<void>;
   refreshSources: () => Promise<void>;
-
-  // Priority actions
-  setPriority: (itemId: string, priority: Partial<ItemPriorityData>) => Promise<void>;
-  removePriority: (itemId: string) => Promise<void>;
-  setSortField: (field: PrioritySortField) => void;
-  setSortDirection: (direction: 'asc' | 'desc') => void;
 }
 
 // Helper to serialize/deserialize Sets for persistence
@@ -74,12 +58,9 @@ export const useCalendarStore = create<CalendarState>()(
       isLoading: false,
       error: null,
       isDemo: false,
-      priorities: new Map<string, ItemPriorityData>(),
       enabledSourceIds: new Set<string>(),
       currentView: 'dayGridMonth',
       currentDate: new Date(),
-      sortField: 'default',
-      sortDirection: 'desc',
 
       fetchItems: async () => {
         set({ isLoading: true, error: null });
@@ -129,20 +110,11 @@ export const useCalendarStore = create<CalendarState>()(
             }
           }
 
-          // Convert priorities object to Map
-          const prioritiesMap = new Map<string, ItemPriorityData>();
-          if (data.priorities) {
-            for (const [itemId, priority] of Object.entries(data.priorities)) {
-              prioritiesMap.set(itemId, priority as ItemPriorityData);
-            }
-          }
-
           set({
             items: data.items,
             unscheduledItems: data.unscheduledItems || [],
             nextItems: data.nextItems || [],
             sourceConfigs: sources,
-            priorities: prioritiesMap,
             isDemo: data.isDemo || false,
             isLoading: false,
             // Only update enabledSourceIds if it actually changed to prevent re-renders
@@ -801,108 +773,6 @@ export const useCalendarStore = create<CalendarState>()(
         // Refetch to get updated sources
         await get().fetchItems();
       },
-
-      setPriority: async (itemId, priorityData) => {
-        const state = get();
-
-        // Find item to get sourceInstanceId and sourceType
-        const item =
-          state.items.find((i) => i.id === itemId) ||
-          state.unscheduledItems.find((i) => i.id === itemId) ||
-          state.nextItems.find((i) => i.id === itemId);
-
-        if (!item) return;
-
-        // Get existing priority or create new one
-        const existingPriority = state.priorities.get(itemId);
-        const mergedPriority: ItemPriorityData = {
-          itemId,
-          ...existingPriority,
-          ...priorityData,
-        };
-
-        // Compute derived values
-        mergedPriority.computedScore = computePriorityScore(
-          mergedPriority.impactScore,
-          mergedPriority.urgencyScore,
-          mergedPriority.effortScore
-        );
-        mergedPriority.eisenhowerQuadrant = getEisenhowerQuadrant(
-          mergedPriority.isUrgent,
-          mergedPriority.isImportant
-        );
-
-        // Optimistic update
-        set((s) => ({
-          priorities: new Map(s.priorities).set(itemId, mergedPriority),
-        }));
-
-        // Persist to backend
-        try {
-          const response = await fetch('/api/priorities', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              itemId,
-              sourceInstanceId: item.sourceInstanceId,
-              sourceType: item.sourceType,
-              isUrgent: mergedPriority.isUrgent,
-              isImportant: mergedPriority.isImportant,
-              impactScore: mergedPriority.impactScore,
-              urgencyScore: mergedPriority.urgencyScore,
-              effortScore: mergedPriority.effortScore,
-            }),
-          });
-
-          if (!response.ok) throw new Error('Failed to save');
-          toast.success('Prioridad guardada');
-        } catch (error) {
-          console.error('Failed to save priority:', error);
-          toast.error('Error al guardar prioridad');
-          // Revert on error
-          set((s) => {
-            const newMap = new Map(s.priorities);
-            if (existingPriority) {
-              newMap.set(itemId, existingPriority);
-            } else {
-              newMap.delete(itemId);
-            }
-            return { priorities: newMap };
-          });
-        }
-      },
-
-      removePriority: async (itemId) => {
-        const state = get();
-        const oldPriority = state.priorities.get(itemId);
-
-        // Optimistic update
-        set((s) => {
-          const newMap = new Map(s.priorities);
-          newMap.delete(itemId);
-          return { priorities: newMap };
-        });
-
-        try {
-          const response = await fetch(`/api/priorities?itemId=${encodeURIComponent(itemId)}`, {
-            method: 'DELETE',
-          });
-          if (!response.ok) throw new Error('Failed to delete');
-          toast.success('Prioridad eliminada');
-        } catch (error) {
-          console.error('Failed to remove priority:', error);
-          toast.error('Error al eliminar prioridad');
-          // Revert
-          if (oldPriority) {
-            set((s) => ({
-              priorities: new Map(s.priorities).set(itemId, oldPriority),
-            }));
-          }
-        }
-      },
-
-      setSortField: (field) => set({ sortField: field }),
-      setSortDirection: (direction) => set({ sortDirection: direction }),
     }),
     {
       name: 'calendar-store',
@@ -1021,108 +891,35 @@ export function useItemCountBySource(): Map<string, number> {
   }, [items, unscheduledItems, nextItems]);
 }
 
-// Helper to sort items by priority
-function sortByPriority(
-  items: UnifiedCalendarItem[],
-  priorities: Map<string, ItemPriorityData>,
-  sortField: PrioritySortField,
-  sortDirection: 'asc' | 'desc'
-): UnifiedCalendarItem[] {
-  if (sortField === 'default') return items;
-
-  return [...items].sort((a, b) => {
-    const aPriority = priorities.get(a.id);
-    const bPriority = priorities.get(b.id);
-
-    // Items without priority go to the end
-    if (!aPriority && !bPriority) return 0;
-    if (!aPriority) return 1;
-    if (!bPriority) return -1;
-
-    let comparison = 0;
-
-    switch (sortField) {
-      case 'priority-score':
-        comparison = (bPriority.computedScore ?? -999) - (aPriority.computedScore ?? -999);
-        break;
-      case 'eisenhower': {
-        // Order: do-first (0), schedule (1), delegate (2), eliminate (3), undefined (4)
-        const quadrantOrder: Record<string, number> = {
-          'do-first': 0,
-          'schedule': 1,
-          'delegate': 2,
-          'eliminate': 3,
-        };
-        const aOrder = aPriority.eisenhowerQuadrant ? quadrantOrder[aPriority.eisenhowerQuadrant] : 4;
-        const bOrder = bPriority.eisenhowerQuadrant ? quadrantOrder[bPriority.eisenhowerQuadrant] : 4;
-        comparison = aOrder - bOrder;
-        break;
-      }
-      case 'impact':
-        comparison = (bPriority.impactScore ?? 0) - (aPriority.impactScore ?? 0);
-        break;
-      case 'urgency':
-        comparison = (bPriority.urgencyScore ?? 0) - (aPriority.urgencyScore ?? 0);
-        break;
-      case 'effort':
-        // Lower effort first (more desirable)
-        comparison = (aPriority.effortScore ?? 999) - (bPriority.effortScore ?? 999);
-        break;
-    }
-
-    return sortDirection === 'asc' ? -comparison : comparison;
-  });
-}
-
 export function useSortedUnscheduledItems(): UnifiedCalendarItem[] {
-  const { unscheduledItems, enabledSourceIds, priorities, sortField, sortDirection } = useCalendarStore(
+  const { unscheduledItems, enabledSourceIds } = useCalendarStore(
     useShallow((state) => ({
       unscheduledItems: state.unscheduledItems,
       enabledSourceIds: state.enabledSourceIds,
-      priorities: state.priorities,
-      sortField: state.sortField,
-      sortDirection: state.sortDirection,
     }))
   );
 
   return useMemo(() => {
-    const filtered = unscheduledItems.filter((item) => {
+    return unscheduledItems.filter((item) => {
       if (!enabledSourceIds.has(item.sourceInstanceId)) return false;
       if (item.metadata.type === 'trello' && item.metadata.isComplete) return false;
       return true;
     });
-
-    return sortByPriority(filtered, priorities, sortField, sortDirection);
-  }, [unscheduledItems, enabledSourceIds, priorities, sortField, sortDirection]);
+  }, [unscheduledItems, enabledSourceIds]);
 }
 
 export function useSortedNextItems(): UnifiedCalendarItem[] {
-  const { nextItems, enabledSourceIds, priorities, sortField, sortDirection } = useCalendarStore(
+  const { nextItems, enabledSourceIds } = useCalendarStore(
     useShallow((state) => ({
       nextItems: state.nextItems,
       enabledSourceIds: state.enabledSourceIds,
-      priorities: state.priorities,
-      sortField: state.sortField,
-      sortDirection: state.sortDirection,
     }))
   );
 
   return useMemo(() => {
-    const filtered = nextItems.filter((item) => {
+    return nextItems.filter((item) => {
       if (!enabledSourceIds.has(item.sourceInstanceId)) return false;
       return true;
     });
-
-    return sortByPriority(filtered, priorities, sortField, sortDirection);
-  }, [nextItems, enabledSourceIds, priorities, sortField, sortDirection]);
-}
-
-// Hook to get priority for a specific item
-export function usePriority(itemId: string): ItemPriorityData | undefined {
-  return useCalendarStore((state) => state.priorities.get(itemId));
-}
-
-// Hook to get all priorities
-export function usePriorities(): Map<string, ItemPriorityData> {
-  return useCalendarStore((state) => state.priorities);
+  }, [nextItems, enabledSourceIds]);
 }

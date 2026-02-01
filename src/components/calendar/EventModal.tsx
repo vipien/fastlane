@@ -20,24 +20,20 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Separator } from '@/components/ui/separator';
+// Separator removed - Priority section removed
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import { JiraStatusDropdown } from '@/components/jira/JiraStatusDropdown';
 import { TrelloListDropdown } from '@/components/trello/TrelloListDropdown';
-import { FibonacciSelector } from '@/components/priority/FibonacciSelector';
-import { EisenhowerMatrix } from '@/components/priority/EisenhowerMatrix';
+// Priority components removed
 // TaskTimeline removed - logs are now rendered inline in the Log tab
 import {
   UnifiedCalendarItem,
   SOURCE_TYPE_LABELS,
-  FibonacciScore,
-  EisenhowerQuadrant,
-  computePriorityScore,
   AppMetadata,
 } from '@/types';
-import { useCalendarStore, usePriority } from '@/stores/calendar-store';
+import { useCalendarStore } from '@/stores/calendar-store';
 import { cn } from '@/lib/utils';
 import {
   Select,
@@ -69,7 +65,6 @@ import {
   Bug,
   CircleDot,
   AlertTriangle,
-  Flag,
   User,
   Bot,
   Send,
@@ -130,8 +125,6 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
     items,
     unscheduledItems,
     nextItems,
-    setPriority,
-    removePriority,
     fetchItems,
   } = useCalendarStore();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -143,9 +136,6 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
   const [logsLoading, setLogsLoading] = useState(false);
   const [newMessage, setNewMessage] = useState('');
   const [isSendingLog, setIsSendingLog] = useState(false);
-
-  // Get priority data for this event
-  const priority = usePriority(eventProp?.id || '');
 
   // Fetch logs when modal opens for app tasks
   useEffect(() => {
@@ -212,53 +202,6 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
     || nextItems.find((i) => i.id === eventProp.id)
     || eventProp;
 
-  // Priority data
-  const currentQuadrant = priority?.eisenhowerQuadrant;
-  const impactScore = priority?.impactScore;
-  const urgencyScore = priority?.urgencyScore;
-  const effortScore = priority?.effortScore;
-  const currentScore = computePriorityScore(impactScore, urgencyScore, effortScore);
-
-  // Convert quadrant to urgent/important booleans
-  const quadrantToFlags = (quadrant: EisenhowerQuadrant | undefined): { isUrgent: boolean; isImportant: boolean } => {
-    switch (quadrant) {
-      case 'do-first':
-        return { isUrgent: true, isImportant: true };
-      case 'schedule':
-        return { isUrgent: false, isImportant: true };
-      case 'delegate':
-        return { isUrgent: true, isImportant: false };
-      case 'eliminate':
-        return { isUrgent: false, isImportant: false };
-      default:
-        return { isUrgent: false, isImportant: false };
-    }
-  };
-
-  const handleQuadrantChange = (quadrant: EisenhowerQuadrant | undefined) => {
-    if (!quadrant) {
-      // Clear Eisenhower values
-      setPriority(event.id, { isUrgent: undefined, isImportant: undefined });
-    } else {
-      const { isUrgent, isImportant } = quadrantToFlags(quadrant);
-      // Preserve false values - they're meaningful for "eliminate" quadrant
-      setPriority(event.id, { isUrgent, isImportant });
-    }
-  };
-
-  const handleScoreChange = (updates: {
-    impactScore?: FibonacciScore;
-    urgencyScore?: FibonacciScore;
-    effortScore?: FibonacciScore;
-  }) => {
-    setPriority(event.id, updates);
-  };
-
-  const handleClearPriority = () => {
-    removePriority(event.id);
-  };
-
-  const hasPriority = currentQuadrant || currentScore !== undefined;
   const showExternalLink = !!event.sourceUrl;
 
   const handleDeleteAppTask = async () => {
@@ -582,75 +525,6 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
       )}
 
       {renderMetadata()}
-
-      {/* Priority Section - for non-Google Calendar items */}
-      {event.sourceType !== 'google_calendar' && (
-        <>
-          <Separator />
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Flag className="h-4 w-4 text-muted-foreground" />
-                <span className="font-medium text-sm">Prioridad</span>
-              </div>
-              {hasPriority && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-2 text-xs text-muted-foreground hover:text-destructive"
-                  onClick={handleClearPriority}
-                >
-                  Limpiar
-                </Button>
-              )}
-            </div>
-
-            {/* Eisenhower Matrix */}
-            <div className="space-y-3">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                Matriz de Eisenhower
-              </span>
-              <div className="flex justify-center py-2">
-                <EisenhowerMatrix
-                  selectedQuadrant={currentQuadrant}
-                  onSelect={handleQuadrantChange}
-                />
-              </div>
-            </div>
-
-            {/* Custom Score */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  Puntuación
-                </span>
-                {currentScore !== undefined && (
-                  <span className="text-sm font-semibold text-primary">
-                    Score: {currentScore}
-                  </span>
-                )}
-              </div>
-              <div className="space-y-2">
-                <FibonacciSelector
-                  label="Impacto (×3)"
-                  value={impactScore}
-                  onChange={(value) => handleScoreChange({ impactScore: value })}
-                />
-                <FibonacciSelector
-                  label="Urgencia (×2)"
-                  value={urgencyScore}
-                  onChange={(value) => handleScoreChange({ urgencyScore: value })}
-                />
-                <FibonacciSelector
-                  label="Esfuerzo (−1)"
-                  value={effortScore}
-                  onChange={(value) => handleScoreChange({ effortScore: value })}
-                />
-              </div>
-            </div>
-          </div>
-        </>
-      )}
 
       {event.sourceType === 'app' ? (
         <div className="pt-4 border-t">

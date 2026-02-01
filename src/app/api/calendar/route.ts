@@ -17,10 +17,10 @@ import {
 } from '@/types';
 import { addDays, format, startOfWeek, parseISO } from 'date-fns';
 import { db } from '@/db';
-import { sourceConfigs, scheduledItems as scheduledItemsTable, nextItems as nextItemsTable, itemPriorities, nativeTasks, recurringTaskExceptions } from '@/db/schema';
+import { sourceConfigs, scheduledItems as scheduledItemsTable, nextItems as nextItemsTable, nativeTasks, recurringTaskExceptions } from '@/db/schema';
 import { decrypt } from '@/lib/encryption';
-import { eq, asc, inArray } from 'drizzle-orm';
-import { ItemPriorityData, getEisenhowerQuadrant, FibonacciScore } from '@/types';
+import { eq, asc } from 'drizzle-orm';
+// Priority types removed - Priority system removed
 import { generateOccurrences } from '@/lib/rrule-utils';
 
 export const dynamic = 'force-dynamic';
@@ -442,36 +442,11 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Fetch priorities for demo items too
-    const storedPriorities = await db.select().from(itemPriorities);
-    const allDemoItemIds = new Set([
-      ...scheduled.map((i) => i.id),
-      ...unscheduled.map((i) => i.id),
-      ...nextItems.map((i) => i.id),
-    ]);
-
-    const demoPrioritiesMap: Record<string, ItemPriorityData> = {};
-    for (const p of storedPriorities) {
-      if (allDemoItemIds.has(p.itemId)) {
-        demoPrioritiesMap[p.itemId] = {
-          itemId: p.itemId,
-          isUrgent: p.isUrgent ?? undefined,
-          isImportant: p.isImportant ?? undefined,
-          eisenhowerQuadrant: getEisenhowerQuadrant(p.isUrgent ?? undefined, p.isImportant ?? undefined),
-          impactScore: p.impactScore as FibonacciScore | undefined,
-          urgencyScore: p.urgencyScore as FibonacciScore | undefined,
-          effortScore: p.effortScore as FibonacciScore | undefined,
-          computedScore: p.computedScore ?? undefined,
-        };
-      }
-    }
-
     return NextResponse.json({
       items: scheduled,
       unscheduledItems: unscheduled,
       nextItems,
       sources: demoSources,
-      priorities: demoPrioritiesMap,
       isDemo: true,
     });
   }
@@ -744,49 +719,11 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // PRIORITY RECONCILIATION: Fetch priorities and clean up orphaned entries
-    const storedPriorities = await db.select().from(itemPriorities);
-
-    // Find all current item IDs
-    const allCurrentItemIds = new Set([
-      ...scheduledItems.map((i) => i.id),
-      ...unscheduledItems.map((i) => i.id),
-      ...nextItems.map((i) => i.id),
-    ]);
-
-    // Find orphaned priorities (stored but item no longer exists)
-    const orphanedPriorityIds = storedPriorities
-      .filter((p) => !allCurrentItemIds.has(p.itemId))
-      .map((p) => p.itemId);
-
-    // Delete orphaned priorities
-    if (orphanedPriorityIds.length > 0) {
-      await db.delete(itemPriorities).where(inArray(itemPriorities.itemId, orphanedPriorityIds));
-    }
-
-    // Build priorities map for response (only valid priorities)
-    const prioritiesMap: Record<string, ItemPriorityData> = {};
-    for (const p of storedPriorities) {
-      if (allCurrentItemIds.has(p.itemId)) {
-        prioritiesMap[p.itemId] = {
-          itemId: p.itemId,
-          isUrgent: p.isUrgent ?? undefined,
-          isImportant: p.isImportant ?? undefined,
-          eisenhowerQuadrant: getEisenhowerQuadrant(p.isUrgent ?? undefined, p.isImportant ?? undefined),
-          impactScore: p.impactScore as FibonacciScore | undefined,
-          urgencyScore: p.urgencyScore as FibonacciScore | undefined,
-          effortScore: p.effortScore as FibonacciScore | undefined,
-          computedScore: p.computedScore ?? undefined,
-        };
-      }
-    }
-
     return NextResponse.json({
       items: scheduledItems,
       unscheduledItems,
       nextItems,
       sources,
-      priorities: prioritiesMap,
     });
   } catch (error) {
     console.error('Error fetching calendar data:', error);

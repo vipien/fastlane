@@ -1,14 +1,14 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { useCalendarStore, useSortedUnscheduledItems, usePriorities } from '@/stores/calendar-store';
+import { useCalendarStore, useSortedUnscheduledItems } from '@/stores/calendar-store';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { EventModal } from '@/components/calendar/EventModal';
 import { TaskCard } from '@/components/shared/TaskCard';
-import { SortDropdown } from '@/components/priority/SortDropdown';
-import { SourceType, UnifiedCalendarItem, ItemPriorityData } from '@/types';
+// SortDropdown removed - Priority system removed
+import { SourceType, UnifiedCalendarItem } from '@/types';
 import {
   ChevronLeft,
   ChevronRight,
@@ -47,10 +47,7 @@ export function UnscheduledPanel() {
   }, []);
   const panelRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const { unscheduleItem, removeFromNext, sourceConfigs, toggleItemComplete, completeSlackItem, transitionJiraItem, sortField, sortDirection, setSortField, setSortDirection, setPriority, removePriority, refreshSources } = useCalendarStore();
-
-  // Get priorities map
-  const priorities = usePriorities();
+  const { unscheduleItem, removeFromNext, sourceConfigs, toggleItemComplete, completeSlackItem, transitionJiraItem, refreshSources } = useCalendarStore();
 
   // Handle resize
   const handleResizeStart = useCallback((e: React.MouseEvent) => {
@@ -90,19 +87,15 @@ export function UnscheduledPanel() {
   // Get sorted unscheduled items
   const sortedUnscheduledItems = useSortedUnscheduledItems();
 
-  // Check if custom sorting is active
-  const isCustomSorted = sortField !== 'default';
-
-  // Group items by source instance (only when not custom sorted)
+  // Group items by source instance
   const groupedItems = useMemo(() => {
-    if (isCustomSorted) return new Map<string, typeof sortedUnscheduledItems>();
     const groups = new Map<string, typeof sortedUnscheduledItems>();
     for (const item of sortedUnscheduledItems) {
       const existing = groups.get(item.sourceInstanceId) || [];
       groups.set(item.sourceInstanceId, [...existing, item]);
     }
     return groups;
-  }, [sortedUnscheduledItems, isCustomSorted]);
+  }, [sortedUnscheduledItems]);
 
   const totalItems = sortedUnscheduledItems.length;
 
@@ -297,14 +290,6 @@ export function UnscheduledPanel() {
           </>
         )}
         <div className="flex items-center gap-1">
-          {isOpen && (
-            <SortDropdown
-              sortField={sortField}
-              sortDirection={sortDirection}
-              onSortFieldChange={setSortField}
-              onSortDirectionChange={setSortDirection}
-            />
-          )}
           <Button
             variant="ghost"
             size="sm"
@@ -340,50 +325,6 @@ export function UnscheduledPanel() {
               <p className="text-sm text-muted-foreground py-8 text-center">
                 No hay tareas por agendar
               </p>
-            ) : isCustomSorted ? (
-              /* Flat sorted list when custom sort is active */
-              <div className="space-y-2">
-                {sortedUnscheduledItems.map((item) => {
-                  const sourceConfig = sourceConfigs.find((s) => s.id === item.sourceInstanceId);
-                  return (
-                    <TaskCard
-                      key={item.id}
-                      item={item}
-                      isHighlighted={recentlyAddedId === item.id}
-                      priority={priorities.get(item.id)}
-                      onPriorityChange={(data) => setPriority(item.id, data)}
-                      onPriorityClear={() => removePriority(item.id)}
-                      onToggleComplete={
-                        item.sourceType === 'trello' || item.sourceType === 'jira' || item.sourceType === 'app'
-                          ? (isComplete) => toggleItemComplete(item.id, isComplete)
-                          : undefined
-                      }
-                      onComplete={
-                        item.sourceType === 'slack'
-                          ? () => completeSlackItem(item.id)
-                          : undefined
-                      }
-                      onJiraTransition={
-                        item.sourceType === 'jira'
-                          ? (transitionId, transitionName, toStatus, toCategory) =>
-                              transitionJiraItem(item.id, transitionId, transitionName, toStatus, toCategory)
-                          : undefined
-                      }
-                      onItemClick={() => setSelectedEvent(item)}
-                      onEdit={item.sourceType === 'app' ? () => setEditingTask(item) : undefined}
-                      dragDataAttribute="data-dragging-unscheduled-item"
-                      showColoredBorder={true}
-                      sourceColor={sourceConfig?.color}
-                      showDetailedMetadata={true}
-                      showTimeTracking={false}
-                      ref={(el) => {
-                        if (el) cardRefs.current.set(item.id, el);
-                        else cardRefs.current.delete(item.id);
-                      }}
-                    />
-                  );
-                })}
-              </div>
             ) : (
               <>
                 {/* Render items grouped by source instance */}
@@ -428,9 +369,6 @@ export function UnscheduledPanel() {
                               key={item.id}
                               item={item}
                               isHighlighted={recentlyAddedId === item.id}
-                              priority={priorities.get(item.id)}
-                              onPriorityChange={(data) => setPriority(item.id, data)}
-                              onPriorityClear={() => removePriority(item.id)}
                               onToggleComplete={
                                 item.sourceType === 'trello' || item.sourceType === 'jira' || item.sourceType === 'app'
                                   ? (isComplete) => toggleItemComplete(item.id, isComplete)

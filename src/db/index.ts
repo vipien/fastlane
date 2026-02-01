@@ -181,19 +181,4 @@ addColumnIfNotExists('next_items', 'metadata', 'TEXT');
 addColumnIfNotExists('next_items', 'is_complete', 'INTEGER DEFAULT 0');
 addColumnIfNotExists('next_items', 'completed_at', 'INTEGER');
 
-// Migration: Create item_priorities table for priority data
-sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS item_priorities (
-    item_id TEXT PRIMARY KEY,
-    is_urgent INTEGER,
-    is_important INTEGER,
-    impact_score INTEGER,
-    urgency_score INTEGER,
-    effort_score INTEGER,
-    computed_score INTEGER,
-    source_instance_id TEXT NOT NULL,
-    source_type TEXT NOT NULL,
-    created_at INTEGER,
-    updated_at INTEGER
-  )
-`);
+// item_priorities table removed - Priority system removed

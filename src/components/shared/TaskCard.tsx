@@ -4,14 +4,13 @@ import { useState, forwardRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { JiraStatusDropdown } from '@/components/jira/JiraStatusDropdown';
-import { PriorityIndicator } from '@/components/priority/PriorityIndicator';
-import { PriorityPopover } from '@/components/priority/PriorityPopover';
+// PriorityIndicator removed - Priority system removed
+// PriorityPopover removed - Priority system removed
 import { SourceIcon } from '@/components/shared/SourceIcon';
-import { UnifiedCalendarItem, ItemPriorityData } from '@/types';
+import { UnifiedCalendarItem } from '@/types';
 import {
   ExternalLink,
   GripVertical,
-  Flag,
   Pencil,
   Play,
   Square
@@ -44,11 +43,6 @@ export interface TaskCardProps {
   onComplete?: () => void; // For Slack items (removes emoji)
   onJiraTransition?: (transitionId: string, transitionName: string, toStatus: string, toCategory: string) => Promise<void>;
 
-  // Priority handlers
-  priority?: ItemPriorityData;
-  onPriorityChange?: (priority: Partial<ItemPriorityData>) => void;
-  onPriorityClear?: () => void;
-
   // Click handler for opening detail modal
   onItemClick?: () => void;
 
@@ -78,9 +72,6 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
     onToggleComplete,
     onComplete,
     onJiraTransition,
-    priority,
-    onPriorityChange,
-    onPriorityClear,
     onItemClick,
     onEdit,
     dragDataAttribute = 'data-dragging-item',
@@ -186,7 +177,6 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
               )}>
                 {item.title}
               </p>
-              <PriorityIndicator priority={priority} />
             </div>
 
             {/* Trello metadata */}
@@ -288,31 +278,6 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
                   <Play className="h-3 w-3 fill-current" />
                 )}
               </Button>
-            )}
-
-            {/* Priority popover */}
-            {onPriorityChange && (
-              <div onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
-                <PriorityPopover
-                  priority={priority}
-                  onSave={onPriorityChange}
-                  onClear={onPriorityClear}
-                  disabled={isCompleting}
-                >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={cn(
-                      "h-5 w-5 p-0 transition-opacity",
-                      (priority?.eisenhowerQuadrant || priority?.computedScore !== undefined)
-                        ? "opacity-100 text-primary"
-                        : "opacity-0 group-hover:opacity-100"
-                    )}
-                  >
-                    <Flag className="h-3.5 w-3.5" />
-                  </Button>
-                </PriorityPopover>
-              </div>
             )}
 
             {/* Edit button for app tasks */}
