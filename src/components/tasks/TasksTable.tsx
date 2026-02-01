@@ -14,7 +14,7 @@ import { format } from 'date-fns';
 
 // Agent options
 const AGENT_OPTIONS = [
-  { id: '', label: 'All Agents' },
+  { id: 'all', label: 'All Agents' },
   { id: 'lara', label: 'Lara' },
   { id: 'neo', label: 'Neo' },
   { id: 'vera', label: 'Vera' },
@@ -25,7 +25,7 @@ const AGENT_OPTIONS = [
 ];
 
 const COMPLETE_OPTIONS = [
-  { id: '', label: 'All' },
+  { id: 'all', label: 'All' },
   { id: 'true', label: 'Completed' },
   { id: 'false', label: 'Pending' },
 ];
@@ -83,8 +83,8 @@ export function TasksTable() {
   const [error, setError] = useState<string | null>(null);
 
   // Filters
-  const [agentFilter, setAgentFilter] = useState('');
-  const [completeFilter, setCompleteFilter] = useState('');
+  const [agentFilter, setAgentFilter] = useState('all');
+  const [completeFilter, setCompleteFilter] = useState('all');
 
   const load = useCallback(async () => {
     try {
@@ -95,12 +95,12 @@ export function TasksTable() {
       if (agentFilter === '__unassigned__') {
         // Special case: show tasks where agentId is null
         // The API doesn't support this directly, so we'll filter client-side
-      } else if (agentFilter) {
+      } else if (agentFilter && agentFilter !== 'all') {
         params.set('agentId', agentFilter);
       }
 
       // Complete filter
-      if (completeFilter) {
+      if (completeFilter && completeFilter !== 'all') {
         params.set('isComplete', completeFilter);
       }
 
