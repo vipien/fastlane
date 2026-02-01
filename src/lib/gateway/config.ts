@@ -1,0 +1,80 @@
+/**
+ * Gateway Configuration
+ * 
+ * Reads OpenClaw Gateway configuration from environment or config file.
+ */
+
+import * as fs from 'fs';
+import * as path from 'path';
+import type { GatewayConfig } from './types';
+
+const OPENCLAW_CONFIG_PATH = process.env.OPENCLAW_CONFIG_PATH || 
+  path.join(process.env.HOME || '/root', '.openclaw', 'openclaw.json');
+
+interface OpenClawConfig {
+  gateway?: {
+    port?: number;
+    auth?: {
+      token?: string;
+      password?: string;
+      mode?: string;
+    };
+  };
+}
+
+/**
+ * Load Gateway configuration from OpenClaw config file
+ */
+export function loadGatewayConfig(): GatewayConfig {
+  // Try environment variables first
+  const envUrl = process.env.GATEWAY_URL;
+  const envToken = process.env.GATEWAY_TOKEN;
+  
+  if (envUrl && envToken) {
+    return {
+      url: envUrl,
+      token: envToken,
+      clientVersion: process.env.npm_package_version || '1.0.0',
+    };
+  }
+
+  // Read from OpenClaw config file
+  if (!fs.existsSync(OPENCLAW_CONFIG_PATH)) {
+    throw new Error(
+      `OpenClaw config not found at ${OPENCLAW_CONFIG_PATH}. ` +
+      'Set GATEWAY_URL and GATEWAY_TOKEN environment variables or install OpenClaw.'
+    );
+  }
+
+  const rawConfig = fs.readFileSync(OPENCLAW_CONFIG_PATH, 'utf-8');
+  const config: OpenClawConfig = JSON.parse(rawConfig);
+
+  const port = config.gateway?.port || 18789;
+  const token = config.gateway?.auth?.token || '';
+  const password = config.gateway?.auth?.password;
+
+  if (!token && !password) {
+    throw new Error('No gateway auth token or password found in OpenClaw config');
+  }
+
+  // Use password if in password mode, otherwise use token
+  const authValue = config.gateway?.auth?.mode === 'password' ? password : token;
+
+  return {
+    url: `ws://127.0.0.1:${port}`,
+    token: authValue || token,
+    clientVersion: '1.0.0',
+  };
+}
+
+/**
+ * Check if Gateway is configured
+ */
+export function isGatewayConfigured(): boolean {
+  try {
+    loadGatewayConfig();
+    return true;
+  } catch {
+    return false;
+  }
+}

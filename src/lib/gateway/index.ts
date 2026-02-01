@@ -8,3 +8,4 @@ export * from './types';
 export * from './device-identity';
 export * from './device-storage';
 export * from './ws-client';
+export * from './config';
