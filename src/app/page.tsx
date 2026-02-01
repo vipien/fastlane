@@ -44,7 +44,7 @@ export default function Home() {
   }, []);
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-[calc(100vh-3.5rem)]">
       <UnscheduledPanel />
       <NextPanel />
 

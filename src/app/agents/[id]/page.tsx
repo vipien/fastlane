@@ -27,23 +27,18 @@ export default function AgentLogsPage({
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-6xl mx-auto p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button asChild variant="ghost" size="icon">
-              <Link href="/agents">
-                <ArrowLeft className="h-4 w-4" />
-              </Link>
-            </Button>
-            <div>
-              <h1 className="text-2xl font-semibold">{name}</h1>
-              <p className="text-sm text-muted-foreground">
-                Session: agent:{id === 'lara' ? 'main' : id}:main
-              </p>
-            </div>
-          </div>
-          <Button asChild variant="outline">
-            <Link href="/">Back to Calendar</Link>
+        <div className="flex items-center gap-4">
+          <Button asChild variant="ghost" size="icon">
+            <Link href="/agents">
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
           </Button>
+          <div>
+            <h1 className="text-2xl font-semibold">{name}</h1>
+            <p className="text-sm text-muted-foreground">
+              Session: agent:{id === 'lara' ? 'main' : id}:main
+            </p>
+          </div>
         </div>
 
         <AgentLogs agentId={id} pollMs={3000} />

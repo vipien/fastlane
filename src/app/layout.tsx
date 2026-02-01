@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
+import { NavBar } from "@/components/navigation/NavBar";
 import "./globals.css";
 
 const inter = Inter({
@@ -9,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Productivity",
+  title: "Fastlane",
   description: "Unified calendar for all your tasks",
 };
 
@@ -21,7 +22,10 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${inter.variable} font-sans antialiased`}>
-        {children}
+        <NavBar />
+        <main className="pt-14">
+          {children}
+        </main>
         <Toaster position="bottom-right" richColors />
       </body>
     </html>
