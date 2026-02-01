@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
-import { boards } from '@/db/schema';
+import { boards, columns } from '@/db/schema';
 import { asc, eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 
@@ -31,16 +31,37 @@ export async function POST(request: NextRequest) {
 
     const id = body?.id && typeof body.id === 'string' ? body.id : `board_${nanoid(10)}`;
 
-    await db.insert(boards).values({
-      id,
-      name,
-      description,
-      leadAgentId,
-      createdAt: new Date(),
+    const columnsInput = Array.isArray(body?.columns) ? body.columns : [];
+
+    await db.transaction(async (tx) => {
+      await tx.insert(boards).values({
+        id,
+        name,
+        description,
+        leadAgentId,
+        createdAt: new Date(),
+      });
+
+      for (const col of columnsInput) {
+        const colName = typeof col?.name === 'string' ? col.name.trim() : '';
+        if (!colName) continue;
+        const colId = typeof col?.id === 'string' ? col.id : `col_${nanoid(10)}`;
+        await tx.insert(columns).values({
+          id: colId,
+          boardId: id,
+          name: colName,
+          order: typeof col?.order === 'number' ? col.order : 0,
+          color: typeof col?.color === 'string' ? col.color : undefined,
+          wipLimit: typeof col?.wipLimit === 'number' ? col.wipLimit : undefined,
+          agentIds: Array.isArray(col?.agentIds) ? JSON.stringify(col.agentIds) : undefined,
+          createdAt: new Date(),
+        });
+      }
     });
 
     const created = await db.select().from(boards).where(eq(boards.id, id));
-    return NextResponse.json({ board: created[0] }, { status: 201 });
+    const createdColumns = await db.select().from(columns).where(eq(columns.boardId, id));
+    return NextResponse.json({ board: created[0], columns: createdColumns }, { status: 201 });
   } catch (error) {
     console.error('Error creating board:', error);
     return NextResponse.json({ error: 'Failed to create board' }, { status: 500 });
