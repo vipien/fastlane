@@ -8,10 +8,12 @@ import {
   CheckSquare,
   Calendar,
   Settings,
+  LayoutGrid,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Calendar', icon: Calendar },
+  { href: '/boards', label: 'Tableros', icon: LayoutGrid },
   { href: '/agents', label: 'Agents', icon: Users },
   { href: '/tasks', label: 'Tasks', icon: CheckSquare },
   { href: '/settings', label: 'Settings', icon: Settings },

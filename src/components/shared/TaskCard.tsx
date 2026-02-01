@@ -2,6 +2,7 @@
 
 import { useState, forwardRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { JiraStatusDropdown } from '@/components/jira/JiraStatusDropdown';
 // PriorityIndicator removed - Priority system removed
@@ -12,6 +13,7 @@ import {
   ExternalLink,
   GripVertical,
   Pencil,
+  LayoutGrid,
 } from 'lucide-react';
 // Time tracking removed
 import { cn } from '@/lib/utils';
@@ -44,6 +46,9 @@ export interface TaskCardProps {
   // Click handler for opening detail modal
   onItemClick?: () => void;
 
+  // Move to board action (backlog)
+  onMoveToBoard?: () => void;
+
   // Edit handler for app tasks
   onEdit?: () => void;
 
@@ -69,6 +74,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
     onComplete,
     onJiraTransition,
     onItemClick,
+    onMoveToBoard,
     onEdit,
     dragDataAttribute = 'data-dragging-item',
     showColoredBorder = false,
@@ -231,17 +237,33 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(
               </p>
             )}
 
-            {/* Source indicator text (used in Next panel) - icon is now always shown above */}
+            {/* Source indicator badge */}
             {showSourceIndicator && sourceDisplayName && (
               <div className="flex items-center gap-1 mt-1">
-                <span className="text-xs text-muted-foreground truncate">
+                <Badge variant="secondary" className="text-[10px] px-2 py-0.5">
                   {sourceDisplayName}
-                </span>
+                </Badge>
               </div>
             )}
           </div>
 
           <div className="flex flex-col gap-1 flex-shrink-0">
+            {/* Move to board */}
+            {onMoveToBoard && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMoveToBoard();
+                }}
+                title="Mover a board"
+              >
+                <LayoutGrid className="h-3 w-3" />
+              </Button>
+            )}
+
             {/* Edit button for app tasks */}
             {onEdit && item.sourceType === 'app' && (
               <Button

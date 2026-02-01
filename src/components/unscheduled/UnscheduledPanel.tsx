@@ -5,6 +5,8 @@ import { useCalendarStore, useSortedUnscheduledItems } from '@/stores/calendar-s
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { EventModal } from '@/components/calendar/EventModal';
 import { TaskCard } from '@/components/shared/TaskCard';
 // SortDropdown removed - Priority system removed
@@ -38,6 +40,15 @@ export function UnscheduledPanel() {
   const [isResizing, setIsResizing] = useState(false);
   const [editingTask, setEditingTask] = useState<UnifiedCalendarItem | null>(null);
 
+  // Move-to-board dialog
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveTask, setMoveTask] = useState<UnifiedCalendarItem | null>(null);
+  const [boards, setBoards] = useState<Array<{ id: string; name: string }>>([]);
+  const [columns, setColumns] = useState<Array<{ id: string; name: string }>>([]);
+  const [selectedBoardId, setSelectedBoardId] = useState<string>('');
+  const [selectedColumnId, setSelectedColumnId] = useState<string>('');
+  const [isMoving, setIsMoving] = useState(false);
+
   // Load saved width from localStorage after hydration
   useEffect(() => {
     const saved = localStorage.getItem('unscheduled-panel-width');
@@ -48,6 +59,44 @@ export function UnscheduledPanel() {
   const panelRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const { unscheduleItem, removeFromNext, sourceConfigs, toggleItemComplete, completeSlackItem, transitionJiraItem, refreshSources } = useCalendarStore();
+
+  const openMoveDialog = async (item: UnifiedCalendarItem) => {
+    setMoveTask(item);
+    setMoveOpen(true);
+    setSelectedBoardId('');
+    setSelectedColumnId('');
+    const res = await fetch('/api/boards');
+    const data = await res.json();
+    setBoards(data.boards || []);
+  };
+
+  useEffect(() => {
+    if (!selectedBoardId) {
+      setColumns([]);
+      return;
+    }
+    const fetchColumns = async () => {
+      const res = await fetch(`/api/boards/${selectedBoardId}/columns`);
+      const data = await res.json();
+      setColumns(data.columns || []);
+    };
+    fetchColumns();
+  }, [selectedBoardId]);
+
+  const handleMoveToBoard = async () => {
+    if (!moveTask || !selectedBoardId || !selectedColumnId) return;
+    setIsMoving(true);
+    try {
+      await fetch(`/api/boards/${selectedBoardId}/cards`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskId: moveTask.id, columnId: selectedColumnId }),
+      });
+      setMoveOpen(false);
+    } finally {
+      setIsMoving(false);
+    }
+  };
 
   // Handle resize
   const handleResizeStart = useCallback((e: React.MouseEvent) => {
@@ -386,9 +435,12 @@ export function UnscheduledPanel() {
                                   : undefined
                               }
                               onItemClick={() => setSelectedEvent(item)}
+                              onMoveToBoard={item.sourceType === 'app' ? () => openMoveDialog(item) : undefined}
                               onEdit={item.sourceType === 'app' ? () => setEditingTask(item) : undefined}
                               dragDataAttribute="data-dragging-unscheduled-item"
                               showDetailedMetadata={true}
+                              showSourceIndicator={true}
+                              sourceDisplayName={sourceConfig?.displayName}
                               ref={(el) => {
                                 if (el) cardRefs.current.set(item.id, el);
                                 else cardRefs.current.delete(item.id);
@@ -421,6 +473,46 @@ export function UnscheduledPanel() {
         editTask={editingTask}
         onTaskUpdated={refreshSources}
       />
+
+      {/* Move to board dialog */}
+      <Dialog open={moveOpen} onOpenChange={setMoveOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Mover a board</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Board</label>
+              <Select value={selectedBoardId} onValueChange={setSelectedBoardId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona board" />
+                </SelectTrigger>
+                <SelectContent>
+                  {boards.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Columna</label>
+              <Select value={selectedColumnId} onValueChange={setSelectedColumnId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona columna" />
+                </SelectTrigger>
+                <SelectContent>
+                  {columns.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button onClick={handleMoveToBoard} disabled={isMoving || !selectedBoardId || !selectedColumnId}>
+              {isMoving ? 'Moviendo…' : 'Mover'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
