@@ -111,7 +111,6 @@ export async function GET(
     const result = await client.chatHistory({
       sessionKey,
       limit,
-      includeTools: false,
     });
 
     // Convert messages to logs
