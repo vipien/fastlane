@@ -25,6 +25,7 @@ import { JiraStatusDropdown } from '@/components/jira/JiraStatusDropdown';
 import { TrelloListDropdown } from '@/components/trello/TrelloListDropdown';
 import { FibonacciSelector } from '@/components/priority/FibonacciSelector';
 import { EisenhowerMatrix } from '@/components/priority/EisenhowerMatrix';
+import { TaskTimeline } from '@/components/tasks/TaskTimeline';
 import {
   UnifiedCalendarItem,
   SOURCE_TYPE_LABELS,
@@ -445,6 +446,13 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
             {/* Created date */}
             <div className="text-xs text-muted-foreground">
               Creada el {format(new Date(appMeta.createdAt), 'PPP')}
+            </div>
+
+            {/* Task Timeline / History */}
+            <Separator className="my-4" />
+            <div className="space-y-2">
+              <h4 className="text-sm font-medium">Historial</h4>
+              <TaskTimeline taskId={appMeta.parentTaskId || event.id} />
             </div>
           </div>
         );

@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { taskLogs } from '@/db/schema';
-import { desc, eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +24,7 @@ export async function GET(
       .select()
       .from(taskLogs)
       .where(eq(taskLogs.taskId, id))
-      .orderBy(desc(taskLogs.at))
+      .orderBy(asc(taskLogs.at))
       .limit(limit);
 
     return NextResponse.json({ logs });
