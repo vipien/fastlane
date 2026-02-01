@@ -29,11 +29,14 @@ export function loadGatewayConfig(): GatewayConfig {
   // Try environment variables first
   const envUrl = process.env.GATEWAY_URL;
   const envToken = process.env.GATEWAY_TOKEN;
+  const envPassword = process.env.GATEWAY_PASSWORD;
   
-  if (envUrl && envToken) {
+  if (envUrl && (envToken || envPassword)) {
     return {
       url: envUrl,
       token: envToken,
+      password: envPassword,
+      authMode: envPassword ? 'password' : 'token',
       clientVersion: process.env.npm_package_version || '1.0.0',
     };
   }
@@ -50,19 +53,19 @@ export function loadGatewayConfig(): GatewayConfig {
   const config: OpenClawConfig = JSON.parse(rawConfig);
 
   const port = config.gateway?.port || 18789;
-  const token = config.gateway?.auth?.token || '';
+  const token = config.gateway?.auth?.token;
   const password = config.gateway?.auth?.password;
+  const authMode = (config.gateway?.auth?.mode as 'token' | 'password') || 'token';
 
   if (!token && !password) {
     throw new Error('No gateway auth token or password found in OpenClaw config');
   }
 
-  // Use password if in password mode, otherwise use token
-  const authValue = config.gateway?.auth?.mode === 'password' ? password : token;
-
   return {
     url: `ws://127.0.0.1:${port}`,
-    token: authValue || token,
+    token,
+    password,
+    authMode,
     clientVersion: '1.0.0',
   };
 }

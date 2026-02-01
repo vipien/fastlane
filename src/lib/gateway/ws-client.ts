@@ -9,6 +9,7 @@ import { EventEmitter } from 'events';
 import {
   getOrCreateDeviceIdentity,
   signConnectChallenge,
+  publicKeyRawBase64Url,
   type DeviceIdentity,
 } from './device-identity';
 import { getDeviceToken, saveDeviceToken } from './device-storage';
@@ -208,12 +209,38 @@ export class GatewayWSClient extends EventEmitter {
   }
 
   /**
+   * Build auth object based on config mode and device token
+   */
+  private buildAuthObject(): { token?: string; password?: string } {
+    // If we have a device token, use it (after first pairing)
+    if (this.deviceToken) {
+      return { token: this.deviceToken };
+    }
+
+    // In password mode, send password for auth
+    // Note: we also include token if available, since signature uses auth.token
+    if (this.config.authMode === 'password') {
+      return {
+        token: this.config.token,  // May be undefined, but needed for signature verification
+        password: this.config.password,
+      };
+    }
+
+    return { token: this.config.token };
+  }
+
+  /**
    * Respond to the connect challenge
    */
   private async respondToChallenge(challenge: ConnectChallenge): Promise<void> {
     const signedAt = challenge.ts;
     const role = 'operator';
     const scopes = ['operator.read', 'operator.write'];
+
+    // For signing, use the token (signature is verified against auth.token, not password)
+    // If we have a device token from previous pairing, use that
+    // Otherwise use the configured token (may be undefined/empty in password-only mode)
+    const tokenForSigning = this.deviceToken || this.config.token || '';
 
     // Sign the challenge
     const signature = signConnectChallenge({
@@ -224,7 +251,7 @@ export class GatewayWSClient extends EventEmitter {
       clientMode: 'backend',
       role,
       scopes,
-      token: this.deviceToken || this.config.token,
+      token: tokenForSigning,
     });
 
     // Build connect request
@@ -247,14 +274,12 @@ export class GatewayWSClient extends EventEmitter {
         caps: [],
         commands: [],
         permissions: {},
-        auth: {
-          token: this.deviceToken || this.config.token,
-        },
+        auth: this.buildAuthObject(),
         locale: 'en-US',
         userAgent: `fastlane-backend/${this.config.clientVersion}`,
         device: {
           id: this.identity.id,
-          publicKey: this.identity.publicKey,
+          publicKey: publicKeyRawBase64Url(this.identity.publicKey),
           signature,
           signedAt,
           nonce: challenge.nonce,
@@ -299,7 +324,6 @@ export class GatewayWSClient extends EventEmitter {
   async sessionsList(params: {
     limit?: number;
     activeMinutes?: number;
-    messageLimit?: number;
   } = {}): Promise<{ sessions: Session[] }> {
     return this.request('sessions.list', params);
   }

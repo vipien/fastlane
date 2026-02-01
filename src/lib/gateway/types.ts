@@ -252,7 +252,9 @@ export type GatewayEvent =
 
 export interface GatewayConfig {
   url: string;              // ws://localhost:18789
-  token: string;            // Gateway auth token
+  token?: string;           // Gateway auth token
+  password?: string;        // Gateway auth password
+  authMode: 'token' | 'password';  // Auth mode
   clientVersion: string;    // e.g., '1.0.0'
   reconnectIntervalMs?: number;
   maxReconnectAttempts?: number;

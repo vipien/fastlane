@@ -12,8 +12,11 @@ import * as path from 'path';
 const DEVICE_KEYS_DIR = path.join(process.cwd(), '.gateway-device');
 const KEYS_FILE = path.join(DEVICE_KEYS_DIR, 'keys.json');
 
+// Ed25519 SPKI prefix (12 bytes): 30 2a 30 05 06 03 2b 65 70 03 21 00
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
+
 export interface DeviceIdentity {
-  id: string;           // SHA256 fingerprint of public key (first 32 chars)
+  id: string;           // SHA256 fingerprint of raw public key bytes (64 hex chars)
   publicKey: string;    // PEM format
   privateKey: string;   // PEM format
   createdAt: string;    // ISO timestamp
@@ -31,6 +34,43 @@ export interface SignatureParams {
 }
 
 /**
+ * Extracts the raw 32-byte Ed25519 public key from PEM format
+ */
+function derivePublicKeyRaw(publicKeyPem: string): Buffer {
+  const key = crypto.createPublicKey(publicKeyPem);
+  const spki = key.export({ type: 'spki', format: 'der' });
+  
+  // Ed25519 SPKI is exactly prefix (12 bytes) + raw key (32 bytes) = 44 bytes
+  if (spki.length === ED25519_SPKI_PREFIX.length + 32 &&
+      spki.subarray(0, ED25519_SPKI_PREFIX.length).equals(ED25519_SPKI_PREFIX)) {
+    return spki.subarray(ED25519_SPKI_PREFIX.length);
+  }
+  
+  // Fallback (shouldn't happen for Ed25519)
+  return spki;
+}
+
+/**
+ * Derives device ID from public key PEM (SHA256 of raw key bytes)
+ */
+function fingerprintPublicKey(publicKeyPem: string): string {
+  const raw = derivePublicKeyRaw(publicKeyPem);
+  return crypto.createHash('sha256').update(raw).digest('hex');
+}
+
+/**
+ * Converts raw public key bytes to base64url encoding (for connect params)
+ */
+export function publicKeyRawBase64Url(publicKeyPem: string): string {
+  const raw = derivePublicKeyRaw(publicKeyPem);
+  return raw
+    .toString('base64')
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/g, '');
+}
+
+/**
  * Gets existing device identity or creates a new one
  */
 export function getOrCreateDeviceIdentity(): DeviceIdentity {
@@ -38,6 +78,13 @@ export function getOrCreateDeviceIdentity(): DeviceIdentity {
   if (fs.existsSync(KEYS_FILE)) {
     try {
       const stored = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf-8'));
+      // Re-derive device ID to ensure it's correct
+      const derivedId = fingerprintPublicKey(stored.publicKey);
+      if (derivedId !== stored.id) {
+        console.log('[DeviceIdentity] Fixing device ID mismatch:', stored.id, '->', derivedId);
+        stored.id = derivedId;
+        fs.writeFileSync(KEYS_FILE, JSON.stringify(stored, null, 2), { mode: 0o600 });
+      }
       console.log('[DeviceIdentity] Loaded existing identity:', stored.id);
       return stored as DeviceIdentity;
     } catch (err) {
@@ -51,12 +98,8 @@ export function getOrCreateDeviceIdentity(): DeviceIdentity {
     privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   });
 
-  // Derive device ID (SHA256 hash of public key, first 32 chars)
-  const deviceId = crypto
-    .createHash('sha256')
-    .update(publicKey)
-    .digest('hex')
-    .substring(0, 32);
+  // Derive device ID (SHA256 hash of raw public key bytes)
+  const deviceId = fingerprintPublicKey(publicKey);
 
   const identity: DeviceIdentity = {
     id: deviceId,
@@ -97,11 +140,17 @@ export function buildSignaturePayload(params: SignatureParams): string {
 
 /**
  * Signs a payload with the device's private key using Ed25519
+ * Returns base64url-encoded signature (as required by Gateway)
  */
 export function signPayload(payload: string, privateKeyPem: string): string {
   const privateKey = crypto.createPrivateKey(privateKeyPem);
-  const signature = crypto.sign(null, Buffer.from(payload), privateKey);
-  return signature.toString('base64');
+  const signature = crypto.sign(null, Buffer.from(payload, 'utf8'), privateKey);
+  // Convert to base64url
+  return signature
+    .toString('base64')
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/g, '');
 }
 
 /**

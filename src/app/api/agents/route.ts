@@ -99,7 +99,6 @@ export async function GET() {
     const result = await client.sessionsList({
       limit: 100,
       activeMinutes: 60 * 24 * 7, // Last 7 days
-      messageLimit: 0,
     });
 
     // Filter and map to agents
