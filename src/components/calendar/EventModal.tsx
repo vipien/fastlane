@@ -35,6 +35,24 @@ import {
 } from '@/types';
 import { useCalendarStore, usePriority } from '@/stores/calendar-store';
 import { cn } from '@/lib/utils';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+
+// Agent options for multi-agent assignment
+const AGENT_OPTIONS = [
+  { id: '', label: 'Unassigned' },
+  { id: 'lara', label: 'Lara' },
+  { id: 'neo', label: 'Neo' },
+  { id: 'vera', label: 'Vera' },
+  { id: 'max', label: 'Max' },
+  { id: 'mia', label: 'Mia' },
+  { id: 'atlas', label: 'Atlas' },
+];
 import { format } from 'date-fns';
 import {
   ExternalLink,
@@ -71,6 +89,7 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
   } = useCalendarStore();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Get priority data for this event
   const priority = usePriority(eventProp?.id || '');
@@ -157,6 +176,37 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
     } finally {
       setIsDeleting(false);
       setShowDeleteConfirm(false);
+    }
+  };
+
+  // Handler to update app task (agentId, isComplete)
+  const handleUpdateAppTask = async (updates: {
+    agentId?: string | null;
+    isComplete?: boolean;
+  }) => {
+    if (event.sourceType !== 'app' || event.metadata.type !== 'app') return;
+
+    setIsSaving(true);
+    const metadata = event.metadata as AppMetadata;
+    const taskId = metadata.parentTaskId || event.id;
+
+    try {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Error al actualizar la tarea');
+      }
+
+      await fetchItems();
+    } catch (error) {
+      console.error('Error updating task:', error);
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -332,6 +382,70 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
                 ))}
               </div>
             )}
+          </div>
+        );
+
+      case 'app':
+        const appMeta = event.metadata as AppMetadata;
+        return (
+          <div className="space-y-4">
+            {/* Agent Assignment */}
+            <div className="flex items-center gap-3">
+              <Users className="h-4 w-4 text-muted-foreground shrink-0" />
+              <span className="text-sm font-medium shrink-0">Asignado a:</span>
+              <Select
+                value={appMeta.agentId || ''}
+                onValueChange={(val) =>
+                  handleUpdateAppTask({ agentId: val === '' ? null : val })
+                }
+                disabled={isSaving}
+              >
+                <SelectTrigger className="w-[160px]">
+                  <SelectValue placeholder="Unassigned" />
+                </SelectTrigger>
+                <SelectContent>
+                  {AGENT_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Completion Checkbox */}
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="app-complete-toggle"
+                checked={appMeta.isComplete}
+                onCheckedChange={(checked) =>
+                  handleUpdateAppTask({ isComplete: checked as boolean })
+                }
+                disabled={isSaving}
+              />
+              <label
+                htmlFor="app-complete-toggle"
+                className={cn(
+                  'text-sm cursor-pointer',
+                  appMeta.isComplete && 'text-green-600'
+                )}
+              >
+                {appMeta.isComplete ? 'Completada' : 'Marcar como completada'}
+              </label>
+            </div>
+
+            {/* Show failure info if failed */}
+            {appMeta.failedAt && (
+              <div className="flex items-center gap-2 text-sm text-destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <span>Falló: {appMeta.lastError || 'Error desconocido'}</span>
+              </div>
+            )}
+
+            {/* Created date */}
+            <div className="text-xs text-muted-foreground">
+              Creada el {format(new Date(appMeta.createdAt), 'PPP')}
+            </div>
           </div>
         );
     }

@@ -129,6 +129,11 @@ export interface AppMetadata {
   parentTaskId?: string; // For recurring task occurrences
   createdAt: string;
   updatedAt?: string;
+  // Multi-agent fields (MVP v3)
+  agentId?: string | null;
+  startedAt?: string;
+  failedAt?: string;
+  lastError?: string;
 }
 
 // JIRA transition type for status dropdown
