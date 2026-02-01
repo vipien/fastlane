@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Pause, Play, Trash2 } from 'lucide-react';
 
 interface AgentLog {
@@ -120,12 +119,11 @@ export function AgentLogs({
         </div>
       )}
 
-      <ScrollArea className="flex-1">
-        <div
-          ref={scrollRef}
-          onScroll={handleScroll}
-          className="p-3 space-y-2 font-mono text-xs"
-        >
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto p-3 space-y-2 font-mono text-xs"
+      >
           {logs.map((log, i) => (
             <div
               key={`${log.at}-${i}`}
@@ -156,9 +154,8 @@ export function AgentLogs({
             </div>
           )}
 
-          <div ref={bottomRef} />
-        </div>
-      </ScrollArea>
+        <div ref={bottomRef} />
+      </div>
 
       {!autoScroll && (
         <div className="p-2 border-t text-center shrink-0">
