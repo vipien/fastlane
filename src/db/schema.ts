@@ -93,6 +93,20 @@ export const itemPriorities = sqliteTable('item_priorities', {
 export type ItemPriority = typeof itemPriorities.$inferSelect;
 export type NewItemPriority = typeof itemPriorities.$inferInsert;
 
+// Task logs - audit/event stream for native_tasks (multi-agent)
+export const taskLogs = sqliteTable('task_logs', {
+  id: text('id').primaryKey(), // nanoid
+  taskId: text('task_id').notNull(), // FK to native_tasks.id (logical)
+  type: text('type').notNull(), // 'created'|'assigned'|'unassigned'|'completed'|'failed'|'comment'
+  agent: text('agent'), // JSON string: {id,name,sessionKey} (nullable)
+  at: integer('at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+  message: text('message'),
+  payload: text('payload').default('{}'), // JSON string
+});
+
+export type TaskLog = typeof taskLogs.$inferSelect;
+export type NewTaskLog = typeof taskLogs.$inferInsert;
+
 // Native tasks - tasks created directly in the app (not from external sources)
 export const nativeTasks = sqliteTable('native_tasks', {
   id: text('id').primaryKey(), // Format: "app_tasks:uuid"
