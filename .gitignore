@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Gateway device identity (sensitive keys/tokens)
+.gateway-device/
