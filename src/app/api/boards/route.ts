@@ -61,6 +61,9 @@ export async function POST(request: NextRequest) {
 
     const created = await db.select().from(boards).where(eq(boards.id, id));
     const createdColumns = await db.select().from(columns).where(eq(columns.boardId, id));
+    if (!created || created.length === 0) {
+      return NextResponse.json({ error: 'Board created but not found' }, { status: 500 });
+    }
     return NextResponse.json({ board: created[0], columns: createdColumns }, { status: 201 });
   } catch (error) {
     console.error('Error creating board:', error);
