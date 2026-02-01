@@ -17,6 +17,23 @@ sqlite.exec(`
   )
 `);
 
+// Task logs (multi-agent audit)
+sqlite.exec(`
+  CREATE TABLE IF NOT EXISTS task_logs (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    agent TEXT,
+    at INTEGER,
+    message TEXT,
+    payload TEXT DEFAULT '{}'
+  )
+`);
+
+// Indexes for task_logs
+try { sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_task_logs_task_id ON task_logs(task_id);`); } catch {}
+try { sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_task_logs_at ON task_logs(at DESC);`); } catch {}
+
 // Helper function to safely add a column if it doesn't exist
 function addColumnIfNotExists(table: string, column: string, type: string) {
   try {
@@ -25,6 +42,12 @@ function addColumnIfNotExists(table: string, column: string, type: string) {
     // Column already exists, ignore the error
   }
 }
+
+// Migration: Add multi-agent columns to native_tasks
+addColumnIfNotExists('native_tasks', 'agent_id', 'TEXT');
+addColumnIfNotExists('native_tasks', 'started_at', 'INTEGER');
+addColumnIfNotExists('native_tasks', 'failed_at', 'INTEGER');
+addColumnIfNotExists('native_tasks', 'last_error', 'TEXT');
 
 // Migration: Add metadata columns to scheduled_items for item preservation
 addColumnIfNotExists('scheduled_items', 'source_instance_id', 'TEXT');

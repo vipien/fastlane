@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
-import { nativeTasks } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { nativeTasks, taskLogs } from '@/db/schema';
+import { and, eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 
 export const dynamic = 'force-dynamic';
@@ -9,18 +9,32 @@ export const dynamic = 'force-dynamic';
 // Singleton source ID for native tasks
 const APP_TASKS_SOURCE_ID = 'app_tasks';
 
-// GET /api/tasks - List all native tasks
-export async function GET() {
+// GET /api/tasks - List all native tasks (optional filters)
+export async function GET(request: NextRequest) {
   try {
-    const tasks = await db.select().from(nativeTasks);
+    const { searchParams } = new URL(request.url);
+    const agentId = searchParams.get('agentId');
+    const isCompleteParam = searchParams.get('isComplete');
+
+    const conditions = [];
+
+    if (agentId !== null && agentId !== '') {
+      conditions.push(eq(nativeTasks.agentId, agentId));
+    }
+
+    if (isCompleteParam !== null && isCompleteParam !== '') {
+      const parsed = isCompleteParam === '1' || isCompleteParam === 'true';
+      conditions.push(eq(nativeTasks.isComplete, parsed));
+    }
+
+    const tasks = conditions.length
+      ? await db.select().from(nativeTasks).where(and(...conditions))
+      : await db.select().from(nativeTasks);
 
     return NextResponse.json({ tasks });
   } catch (error) {
     console.error('Error fetching native tasks:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch tasks' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to fetch tasks' }, { status: 500 });
   }
 }
 
@@ -28,7 +42,15 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { title, description, state = 'unscheduled', scheduledDate, scheduledTime, rrule } = body;
+    const {
+      title,
+      description,
+      state = 'unscheduled',
+      scheduledDate,
+      scheduledTime,
+      rrule,
+      agentId,
+    } = body;
 
     // Validate required fields
     if (!title || typeof title !== 'string' || title.trim() === '') {
@@ -58,6 +80,8 @@ export async function POST(request: NextRequest) {
     // Generate unique ID
     const taskId = `${APP_TASKS_SOURCE_ID}:${nanoid(10)}`;
 
+    const now = new Date();
+
     // Create the task
     await db.insert(nativeTasks).values({
       id: taskId,
@@ -69,7 +93,42 @@ export async function POST(request: NextRequest) {
       rrule: state === 'scheduled' && rrule ? rrule : null,
       isRecurring: state === 'scheduled' && rrule ? true : false,
       isComplete: false,
+
+      // Multi-agent
+      agentId: typeof agentId === 'string' && agentId.trim() ? agentId.trim() : null,
+      startedAt:
+        typeof agentId === 'string' && agentId.trim() ? now : null,
+      failedAt: null,
+      lastError: null,
     });
+
+    // Audit logs
+    const agentJson =
+      typeof agentId === 'string' && agentId.trim()
+        ? JSON.stringify({ id: agentId.trim(), name: agentId.trim(), sessionKey: `agent:${agentId.trim()}:main` })
+        : null;
+
+    await db.insert(taskLogs).values({
+      id: nanoid(12),
+      taskId,
+      type: 'created',
+      agent: agentJson,
+      at: now,
+      message: 'Task created',
+      payload: '{}',
+    });
+
+    if (agentJson) {
+      await db.insert(taskLogs).values({
+        id: nanoid(12),
+        taskId,
+        type: 'assigned',
+        agent: agentJson,
+        at: now,
+        message: `Assigned to ${agentId.trim()}`,
+        payload: '{}',
+      });
+    }
 
     // Fetch and return the created task
     const [newTask] = await db
