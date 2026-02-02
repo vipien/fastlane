@@ -43,16 +43,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
-// Agent options for multi-agent assignment
-const AGENT_OPTIONS = [
-  { id: 'unassigned', label: 'Unassigned' },
-  { id: 'lara', label: 'Lara' },
-  { id: 'neo', label: 'Neo' },
-  { id: 'vera', label: 'Vera' },
-  { id: 'max', label: 'Max' },
-  { id: 'mia', label: 'Mia' },
-  { id: 'atlas', label: 'Atlas' },
-];
+// Agent options interface
+interface AgentOption {
+  id: string;
+  label: string;
+}
 import { format } from 'date-fns';
 import {
   ExternalLink,
@@ -137,18 +132,38 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
   const [newMessage, setNewMessage] = useState('');
   const [isSendingLog, setIsSendingLog] = useState(false);
 
-  // Fetch logs when modal opens for app tasks
+  // Agent options state
+  const [agentOptions, setAgentOptions] = useState<AgentOption[]>([{ id: 'unassigned', label: 'Sin asignar' }]);
+
+  // Fetch agents and logs when modal opens for app tasks
   useEffect(() => {
     if (open && eventProp?.sourceType === 'app') {
       const meta = eventProp.metadata as AppMetadata;
       const taskId = meta.parentTaskId || eventProp.id;
       fetchLogs(taskId);
+      fetchAgents();
     }
     if (!open) {
       setLogs([]);
       setNewMessage('');
     }
   }, [open, eventProp]);
+
+  const fetchAgents = async () => {
+    try {
+      const res = await fetch('/api/agents', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        const agents = Array.isArray(data) ? data : [];
+        setAgentOptions([
+          { id: 'unassigned', label: 'Sin asignar' },
+          ...agents.map((a: { id: string; name: string }) => ({ id: a.id, label: a.name })),
+        ]);
+      }
+    } catch (err) {
+      console.error('Error fetching agents:', err);
+    }
+  };
 
   const fetchLogs = async (taskId: string) => {
     setLogsLoading(true);
@@ -237,7 +252,7 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
     agentId?: string | null;
     isComplete?: boolean;
   }) => {
-    if (event.sourceType !== 'app' || event.metadata.type !== 'app') return;
+    if (!event || event.sourceType !== 'app' || event.metadata.type !== 'app') return;
 
     setIsSaving(true);
     const metadata = event.metadata as AppMetadata;
@@ -457,7 +472,7 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
                   <SelectValue placeholder="Unassigned" />
                 </SelectTrigger>
                 <SelectContent>
-                  {AGENT_OPTIONS.map((opt) => (
+                  {agentOptions.map((opt) => (
                     <SelectItem key={opt.id} value={opt.id}>
                       {opt.label}
                     </SelectItem>

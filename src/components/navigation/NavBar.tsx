@@ -5,17 +5,11 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import {
   Users,
-  CheckSquare,
-  Calendar,
   Settings,
-  LayoutGrid,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
-  { href: '/', label: 'Calendar', icon: Calendar },
-  { href: '/boards', label: 'Tableros', icon: LayoutGrid },
-  { href: '/agents', label: 'Agents', icon: Users },
-  { href: '/tasks', label: 'Tasks', icon: CheckSquare },
+  { href: '/', label: 'Workflow', icon: Users },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 

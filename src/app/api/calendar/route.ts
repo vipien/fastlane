@@ -64,6 +64,7 @@ function nativeTaskToCalendarItem(
       isRecurring: task.isRecurring ?? false,
       rrule: task.rrule || undefined,
       parentTaskId: occurrenceDate ? task.id : undefined, // Track parent for occurrences
+      agentId: task.agentId || undefined,
       createdAt: task.createdAt?.toISOString() ?? new Date().toISOString(),
       updatedAt: task.updatedAt?.toISOString(),
     },

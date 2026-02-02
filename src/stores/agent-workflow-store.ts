@@ -15,11 +15,6 @@ export interface WorkflowTask {
   failedAt: Date | null;
   lastError: string | null;
   createdAt: Date | null;
-  boardId?: string;
-  boardName?: string;
-  columnId?: string;
-  columnName?: string;
-  position?: number;
 }
 
 export interface AgentInfo {
@@ -107,7 +102,7 @@ export const useAgentWorkflowStore = create<AgentWorkflowState>()(
         try {
           set({ isLoading: true, error: null });
           // Use /api/agents for full agent info (model, tokens, lastSeen)
-          const res = await fetch('/api/agents');
+          const res = await fetch('/api/agents', { cache: 'no-store' });
           if (!res.ok) throw new Error('Failed to fetch agents');
           const data = await res.json();
           // API returns array directly, not { agents: [] }
@@ -136,7 +131,7 @@ export const useAgentWorkflowStore = create<AgentWorkflowState>()(
       fetchTasks: async () => {
         try {
           set({ isLoading: true, error: null });
-          const res = await fetch('/api/agent-workflow/tasks?includeUnassigned=true');
+          const res = await fetch('/api/agent-workflow/tasks?includeUnassigned=true', { cache: 'no-store' });
           if (!res.ok) throw new Error('Failed to fetch tasks');
           const data = await res.json();
           set({ 
@@ -156,7 +151,7 @@ export const useAgentWorkflowStore = create<AgentWorkflowState>()(
         }
         try {
           // Use same endpoint as AgentLogs component (which works)
-          const res = await fetch(`/api/agents/${agentId}/logs?limit=50`);
+          const res = await fetch(`/api/agents/${agentId}/logs?limit=50`, { cache: 'no-store' });
           if (!res.ok) throw new Error('Failed to fetch logs');
           const data = await res.json();
           // API returns AgentLog[], convert to LogEntry[]
@@ -177,7 +172,7 @@ export const useAgentWorkflowStore = create<AgentWorkflowState>()(
       fetchBacklog: async () => {
         try {
           // Fetch unassigned tasks as backlog items
-          const res = await fetch('/api/tasks?isComplete=false');
+          const res = await fetch('/api/tasks?isComplete=false', { cache: 'no-store' });
           if (!res.ok) return;
           const data = await res.json();
           

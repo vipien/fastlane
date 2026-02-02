@@ -99,13 +99,6 @@ export function AgentSwimlane({ agent, tasks, onAgentClick }: AgentSwimlaneProps
                       }`}
                     >
                       <div className="font-medium truncate">{task.title}</div>
-                      {task.boardName && (
-                        <div className="flex items-center gap-1 mt-1">
-                          <span className="px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px]">
-                            {task.boardName}
-                          </span>
-                        </div>
-                      )}
                     </div>
                   )}
                 </Draggable>

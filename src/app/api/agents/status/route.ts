@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/db';
-import { nativeTasks, boardCards } from '@/db/schema';
+import { nativeTasks } from '@/db/schema';
 import { eq, and, isNotNull, sql } from 'drizzle-orm';
 import { getGatewayClient, initGatewayClient } from '@/lib/gateway';
 import { loadGatewayConfig } from '@/lib/gateway/config';
@@ -68,22 +68,8 @@ export async function GET() {
       ))
       .groupBy(nativeTasks.agentId);
 
-    // Also count from board_cards (assigneeAgentId)
-    const cardCounts = await db
-      .select({
-        agentId: boardCards.assigneeAgentId,
-        count: sql<number>`count(*)`.as('count'),
-      })
-      .from(boardCards)
-      .where(isNotNull(boardCards.assigneeAgentId))
-      .groupBy(boardCards.assigneeAgentId);
-
-    // Merge counts (dedupe by taskId would be better but this is MVP)
     const countMap = new Map<string, number>();
     for (const { agentId, count } of taskCounts) {
-      if (agentId) countMap.set(agentId, (countMap.get(agentId) || 0) + count);
-    }
-    for (const { agentId, count } of cardCounts) {
       if (agentId) countMap.set(agentId, (countMap.get(agentId) || 0) + count);
     }
 

@@ -105,44 +105,7 @@ sqlite.exec(`
   )
 `);
 
-// Kanban boards
-sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS boards (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    description TEXT,
-    lead_agent_id TEXT,
-    created_at INTEGER
-  )
-`);
-
-sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS columns (
-    id TEXT PRIMARY KEY,
-    board_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    "order" INTEGER NOT NULL,
-    color TEXT,
-    wip_limit INTEGER,
-    agent_ids TEXT,
-    created_at INTEGER
-  )
-`);
-
-sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS board_cards (
-    id TEXT PRIMARY KEY,
-    task_id TEXT NOT NULL,
-    board_id TEXT NOT NULL,
-    column_id TEXT NOT NULL,
-    position INTEGER NOT NULL DEFAULT 0,
-    assignee_agent_id TEXT,
-    created_at INTEGER,
-    updated_at INTEGER
-  )
-`);
-
-// Time tracking tables removed
+// Kanban boards removed
 
 // Task logs (multi-agent audit)
 sqlite.exec(`

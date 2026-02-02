@@ -132,47 +132,4 @@ export const recurringTaskExceptions = sqliteTable('recurring_task_exceptions', 
 export type RecurringTaskException = typeof recurringTaskExceptions.$inferSelect;
 export type NewRecurringTaskException = typeof recurringTaskExceptions.$inferInsert;
 
-// ============================================
-// Kanban boards
-// ============================================
-
-export const boards = sqliteTable('boards', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  description: text('description'),
-  leadAgentId: text('lead_agent_id'),
-  createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-});
-
-export type Board = typeof boards.$inferSelect;
-export type NewBoard = typeof boards.$inferInsert;
-
-export const columns = sqliteTable('columns', {
-  id: text('id').primaryKey(),
-  boardId: text('board_id').notNull(),
-  name: text('name').notNull(),
-  order: integer('order').notNull(),
-  color: text('color'),
-  wipLimit: integer('wip_limit'),
-  agentIds: text('agent_ids'), // JSON array
-  createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-});
-
-export type BoardColumn = typeof columns.$inferSelect;
-export type NewBoardColumn = typeof columns.$inferInsert;
-
-export const boardCards = sqliteTable('board_cards', {
-  id: text('id').primaryKey(),
-  taskId: text('task_id').notNull(),
-  boardId: text('board_id').notNull(),
-  columnId: text('column_id').notNull(),
-  position: integer('position').notNull().default(0),
-  assigneeAgentId: text('assignee_agent_id'),
-  createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-});
-
-export type BoardCard = typeof boardCards.$inferSelect;
-export type NewBoardCard = typeof boardCards.$inferInsert;
-
-// Time tracking tables removed
+// Kanban boards removed

@@ -190,17 +190,8 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
                           {task.description}
                         </div>
                       )}
-                      <div className="flex items-center gap-2 mt-2">
-                        {task.boardName && (
-                          <span className="text-xs px-1.5 py-0.5 rounded bg-muted">
-                            {task.boardName}
-                          </span>
-                        )}
-                        {task.columnName && (
-                          <span className="text-xs px-1.5 py-0.5 rounded bg-primary/20 text-primary">
-                            {task.columnName}
-                          </span>
-                        )}
+                      <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
+                        {task.state}
                       </div>
                     </div>
                   ))}
