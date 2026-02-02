@@ -9,6 +9,7 @@ import { AgentPanel } from '@/components/agent-workflow/AgentPanel';
 import { UnscheduledPanel } from '@/components/unscheduled/UnscheduledPanel';
 import { CreateTaskDialog } from '@/components/tasks/CreateTaskDialog';
 import { useAgentWorkflowStore } from '@/stores/agent-workflow-store';
+import { useCalendarStore } from '@/stores/calendar-store';
 
 export default function AgentWorkflowPage() {
   const {
@@ -26,6 +27,7 @@ export default function AgentWorkflowPage() {
   } = useAgentWorkflowStore();
 
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
+  const { refreshSources } = useCalendarStore();
 
   // Force dark mode on html element (for portals like modals)
   useLayoutEffect(() => {
@@ -168,6 +170,7 @@ export default function AgentWorkflowPage() {
         <CreateTaskDialog
           open={createTaskOpen}
           onOpenChange={setCreateTaskOpen}
+          onTaskCreated={refreshSources}
         />
     </div>
   );
