@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { DragDropContext, DropResult } from '@hello-pangea/dnd';
 import { Button } from '@/components/ui/button';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Plus } from 'lucide-react';
 import { AgentSwimlane } from '@/components/agent-workflow/AgentSwimlane';
 import { AgentPanel } from '@/components/agent-workflow/AgentPanel';
 import { UnscheduledPanel } from '@/components/unscheduled/UnscheduledPanel';
+import { CreateTaskDialog } from '@/components/tasks/CreateTaskDialog';
 import { useAgentWorkflowStore } from '@/stores/agent-workflow-store';
 
 export default function AgentWorkflowPage() {
@@ -23,6 +24,8 @@ export default function AgentWorkflowPage() {
     fetchLogs,
     moveTaskToAgent,
   } = useAgentWorkflowStore();
+
+  const [createTaskOpen, setCreateTaskOpen] = useState(false);
 
   // Initial data fetch
   useEffect(() => {
@@ -44,8 +47,8 @@ export default function AgentWorkflowPage() {
     if (!destination) return;
     if (source.droppableId === destination.droppableId) return;
 
-    const fromAgentId = source.droppableId === '__unassigned__' ? null : source.droppableId;
-    const toAgentId = destination.droppableId === '__unassigned__' ? null : destination.droppableId;
+    const fromAgentId = source.droppableId;
+    const toAgentId = destination.droppableId;
 
     moveTaskToAgent(draggableId, fromAgentId, toAgentId);
   };
@@ -57,16 +60,10 @@ export default function AgentWorkflowPage() {
     if (selectedAgentId) fetchLogs(selectedAgentId);
   };
 
-  // Build agent list with unassigned
-  const agentList = [
-    ...agents,
-    { id: '__unassigned__', name: 'Sin Asignar', status: 'idle' as const, taskCount: (tasksByAgent['__unassigned__'] || []).length },
-  ];
-
   return (
     <div className="dark">
       <div className="min-h-screen flex bg-background text-foreground">
-        {/* Left panel - Por Agendar (reusing existing component) */}
+        {/* Left panel - Backlog */}
         <UnscheduledPanel />
 
         {/* Main content */}
@@ -78,6 +75,14 @@ export default function AgentWorkflowPage() {
               <p className="text-sm text-muted-foreground">Swimlanes por agente • Arrastra tareas entre agentes</p>
             </div>
             <div className="flex items-center gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCreateTaskOpen(true)}
+              >
+                <Plus className="h-4 w-4 mr-1" />
+                Nueva tarea
+              </Button>
               <div className="flex gap-1">
                 <Button 
                   variant={filter === 'today' ? 'default' : 'outline'} 
@@ -115,14 +120,14 @@ export default function AgentWorkflowPage() {
           {/* Swimlanes - Grid responsive: 3 cols on xl, 2 on lg, 1 on smaller */}
           <DragDropContext onDragEnd={handleDragEnd}>
             <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-              {agentList.map((agent) => {
+              {agents.map((agent) => {
                 const agentTasks = tasksByAgent[agent.id] || [];
                 return (
                   <AgentSwimlane
                     key={agent.id}
                     agent={agent}
                     tasks={agentTasks}
-                    onAgentClick={() => setSelectedAgentId(agent.id === '__unassigned__' ? null : agent.id)}
+                    onAgentClick={() => setSelectedAgentId(agent.id)}
                   />
                 );
               })}
@@ -142,6 +147,12 @@ export default function AgentWorkflowPage() {
         <AgentPanel 
           agentId={selectedAgentId} 
           onClose={() => setSelectedAgentId(null)} 
+        />
+
+        {/* Create task dialog */}
+        <CreateTaskDialog
+          open={createTaskOpen}
+          onOpenChange={setCreateTaskOpen}
         />
       </div>
     </div>
