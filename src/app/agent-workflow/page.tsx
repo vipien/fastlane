@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useLayoutEffect } from 'react';
 import { DragDropContext, DropResult } from '@hello-pangea/dnd';
 import { Button } from '@/components/ui/button';
 import { RefreshCw, Plus } from 'lucide-react';
@@ -26,6 +26,14 @@ export default function AgentWorkflowPage() {
   } = useAgentWorkflowStore();
 
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
+
+  // Force dark mode on html element (for portals like modals)
+  useLayoutEffect(() => {
+    document.documentElement.classList.add('dark');
+    return () => {
+      document.documentElement.classList.remove('dark');
+    };
+  }, []);
 
   // Initial data fetch + polling
   useEffect(() => {
@@ -69,8 +77,7 @@ export default function AgentWorkflowPage() {
   };
 
   return (
-    <div className="dark">
-      <div className="min-h-screen flex bg-background text-foreground">
+    <div className="min-h-screen flex bg-background text-foreground">
         {/* Left panel - Backlog */}
         <UnscheduledPanel />
 
@@ -162,7 +169,6 @@ export default function AgentWorkflowPage() {
           open={createTaskOpen}
           onOpenChange={setCreateTaskOpen}
         />
-      </div>
     </div>
   );
 }
