@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, RefreshCw, Send, User, Pause, Play, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -43,9 +43,6 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
   const [logs, setLogs] = useState<AgentLog[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [autoScroll, setAutoScroll] = useState(true);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
 
   // Fetch logs
   const fetchLogs = useCallback(async () => {
@@ -55,8 +52,8 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
       const res = await fetch(`/api/agents/${agentId}/logs?limit=200`);
       if (res.ok) {
         const data = await res.json();
-        // API returns newest first; reverse for display (oldest at top)
-        setLogs([...(data || [])].reverse());
+        // API returns newest first - keep that order (newest at top)
+        setLogs(data || []);
       }
     } catch (err) {
       console.error('Error fetching logs:', err);
@@ -74,20 +71,7 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
     }
   }, [agentId, fetchLogs]);
 
-  // Auto-scroll to bottom when new logs arrive
-  useEffect(() => {
-    if (autoScroll && bottomRef.current) {
-      bottomRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [logs, autoScroll]);
-
-  // Detect manual scroll to disable auto-scroll
-  const handleScroll = useCallback(() => {
-    if (!scrollRef.current) return;
-    const el = scrollRef.current;
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
-    setAutoScroll(atBottom);
-  }, []);
+  // No auto-scroll needed - newest logs are at top
 
   const handleClear = () => setLogs([]);
   const togglePause = () => setPaused((p) => !p);
@@ -156,53 +140,35 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
                 </div>
               </div>
               
-              <div 
-                ref={scrollRef}
-                onScroll={handleScroll}
-                className="flex-1 overflow-y-auto space-y-1 font-mono text-xs"
-              >
-                {logs.length === 0 ? (
-                  <div className="text-sm text-muted-foreground text-center py-8">
-                    No hay logs disponibles
-                  </div>
-                ) : (
-                  logs.map((log, i) => (
-                    <div
-                      key={`${log.at}-${i}`}
-                      className="flex gap-2 items-start py-1 border-b border-border/50 last:border-b-0"
-                    >
-                      <span className="text-muted-foreground shrink-0 w-16">
-                        {formatTime(log.at)}
-                      </span>
-                      <Badge
-                        variant={log.role === 'assistant' ? 'default' : 'secondary'}
-                        className="shrink-0 text-[10px] px-1.5"
-                      >
-                        {log.role === 'assistant' ? 'AI' : 'USR'}
-                      </Badge>
-                      <span className={`whitespace-pre-wrap break-words ${log.level === 'error' ? 'text-destructive' : ''}`}>
-                        {log.message}
-                      </span>
+              <ScrollArea className="flex-1">
+                <div className="space-y-1 font-mono text-xs pr-4">
+                  {logs.length === 0 ? (
+                    <div className="text-sm text-muted-foreground text-center py-8">
+                      No hay logs disponibles
                     </div>
-                  ))
-                )}
-                <div ref={bottomRef} />
-              </div>
-
-              {!autoScroll && logs.length > 0 && (
-                <div className="pt-2 text-center shrink-0">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setAutoScroll(true);
-                      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                  >
-                    ↓ Ir al final
-                  </Button>
+                  ) : (
+                    logs.map((log, i) => (
+                      <div
+                        key={`${log.at}-${i}`}
+                        className="flex gap-2 items-start py-1 border-b border-border/50 last:border-b-0"
+                      >
+                        <span className="text-muted-foreground shrink-0 w-16">
+                          {formatTime(log.at)}
+                        </span>
+                        <Badge
+                          variant={log.role === 'assistant' ? 'default' : 'secondary'}
+                          className="shrink-0 text-[10px] px-1.5"
+                        >
+                          {log.role === 'assistant' ? 'AI' : 'USR'}
+                        </Badge>
+                        <span className={`whitespace-pre-wrap break-words ${log.level === 'error' ? 'text-destructive' : ''}`}>
+                          {log.message}
+                        </span>
+                      </div>
+                    ))
+                  )}
                 </div>
-              )}
+              </ScrollArea>
             </TabsContent>
 
             {/* Tasks tab */}
