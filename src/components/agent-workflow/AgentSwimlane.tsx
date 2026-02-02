@@ -2,6 +2,7 @@
 
 import { Droppable, Draggable } from '@hello-pangea/dnd';
 import { ChevronRight } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { AgentStatusIndicator } from './AgentStatusIndicator';
 import type { WorkflowTask, AgentInfo } from '@/stores/agent-workflow-store';
 
@@ -11,9 +12,28 @@ interface AgentSwimlaneProps {
   onAgentClick?: () => void;
 }
 
-export function AgentSwimlane({ agent, tasks, onAgentClick }: AgentSwimlaneProps) {
-  const isUnassigned = agent.id === '__unassigned__';
+function formatRelative(iso?: string): string {
+  if (!iso) return '—';
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t) || t === 0) return '—';
+  const diffSec = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  if (diffSec < 60) return `${diffSec}s`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffH = Math.floor(diffMin / 60);
+  if (diffH < 48) return `${diffH}h`;
+  const diffD = Math.floor(diffH / 24);
+  return `${diffD}d`;
+}
 
+function formatTokens(tokens?: number): string {
+  if (typeof tokens !== 'number') return '—';
+  if (tokens >= 1000000) return `${(tokens / 1000000).toFixed(1)}M`;
+  if (tokens >= 1000) return `${(tokens / 1000).toFixed(1)}K`;
+  return tokens.toString();
+}
+
+export function AgentSwimlane({ agent, tasks, onAgentClick }: AgentSwimlaneProps) {
   return (
     <div className="rounded-lg border bg-card p-4 flex flex-col h-fit">
       {/* Agent header */}
@@ -21,17 +41,35 @@ export function AgentSwimlane({ agent, tasks, onAgentClick }: AgentSwimlaneProps
         className="flex items-center gap-3 mb-3 cursor-pointer hover:opacity-80 transition-opacity"
         onClick={onAgentClick}
       >
-        <div className={`h-10 w-10 rounded-full ${isUnassigned ? 'bg-muted' : 'bg-gradient-to-br from-blue-500 to-purple-600'} flex items-center justify-center text-sm font-medium text-primary-foreground`}>
+        <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-sm font-medium text-white shrink-0">
           {agent.name.charAt(0).toUpperCase()}
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium truncate">{agent.name}</div>
-          <div className="text-xs text-muted-foreground">
-            {tasks.length} tarea{tasks.length !== 1 ? 's' : ''}
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium truncate">{agent.name}</span>
+            <AgentStatusIndicator status={agent.status} />
+          </div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>{tasks.length} tarea{tasks.length !== 1 ? 's' : ''}</span>
+            <span>•</span>
+            <span>{formatRelative(agent.lastSeen)}</span>
           </div>
         </div>
-        {!isUnassigned && <AgentStatusIndicator status={agent.status} />}
         <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+      </div>
+
+      {/* Model & tokens */}
+      <div className="flex items-center gap-2 mb-3 text-xs">
+        {agent.model && (
+          <Badge variant="outline" className="font-mono text-[10px] truncate max-w-[120px]">
+            {agent.model.split('/').pop()}
+          </Badge>
+        )}
+        {agent.totalTokens !== undefined && (
+          <Badge variant="secondary" className="text-[10px]">
+            {formatTokens(agent.totalTokens)} tok
+          </Badge>
+        )}
       </div>
 
       {/* Tasks dropzone - vertical list */}
@@ -46,7 +84,7 @@ export function AgentSwimlane({ agent, tasks, onAgentClick }: AgentSwimlaneProps
           >
             {tasks.length === 0 ? (
               <div className="flex items-center justify-center text-muted-foreground text-xs py-4 border-2 border-dashed border-border rounded-md">
-                {isUnassigned ? 'Arrastra aquí' : 'Sin tareas'}
+                Sin tareas
               </div>
             ) : (
               tasks.slice(0, 5).map((task, index) => (

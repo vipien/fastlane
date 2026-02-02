@@ -27,6 +27,9 @@ export interface AgentInfo {
   name: string;
   status: 'idle' | 'busy' | 'offline';
   taskCount: number;
+  model?: string;
+  totalTokens?: number;
+  lastSeen?: string;
 }
 
 export interface LogEntry {
@@ -103,10 +106,28 @@ export const useAgentWorkflowStore = create<AgentWorkflowState>()(
       fetchAgents: async () => {
         try {
           set({ isLoading: true, error: null });
-          const res = await fetch('/api/agents/status');
+          // Use /api/agents for full agent info (model, tokens, lastSeen)
+          const res = await fetch('/api/agents');
           if (!res.ok) throw new Error('Failed to fetch agents');
           const data = await res.json();
-          set({ agents: data.agents || [], isLoading: false });
+          // API returns array directly, not { agents: [] }
+          const agents: AgentInfo[] = (Array.isArray(data) ? data : []).map((a: {
+            id: string;
+            name: string;
+            status: 'idle' | 'busy' | 'offline';
+            model?: string;
+            totalTokens?: number;
+            lastSeen?: string;
+          }) => ({
+            id: a.id,
+            name: a.name,
+            status: a.status,
+            taskCount: 0, // Will be updated from tasks
+            model: a.model,
+            totalTokens: a.totalTokens,
+            lastSeen: a.lastSeen,
+          }));
+          set({ agents, isLoading: false });
         } catch (err) {
           set({ error: (err as Error).message, isLoading: false });
         }

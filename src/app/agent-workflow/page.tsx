@@ -27,10 +27,18 @@ export default function AgentWorkflowPage() {
 
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
 
-  // Initial data fetch
+  // Initial data fetch + polling
   useEffect(() => {
     fetchAgents();
     fetchTasks();
+    
+    // Poll every 5 seconds
+    const interval = setInterval(() => {
+      fetchAgents();
+      fetchTasks();
+    }, 5000);
+    
+    return () => clearInterval(interval);
   }, [fetchAgents, fetchTasks]);
 
   // Fetch logs when agent selected
