@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { taskLogs, nativeTasks } from '@/db/schema';
-import { eq, desc, and, inArray } from 'drizzle-orm';
+import { eq, desc, inArray } from 'drizzle-orm';
 import { getGatewayClient, initGatewayClient } from '@/lib/gateway';
 import { loadGatewayConfig } from '@/lib/gateway/config';
+import type { ContentBlock } from '@/lib/gateway/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,23 @@ async function ensureGatewayConnected(): Promise<void> {
     })();
   }
   await initPromise;
+}
+
+/**
+ * Extract text content from message content blocks
+ */
+function extractTextContent(content: ContentBlock[]): string {
+  const textParts: string[] = [];
+  
+  for (const block of content) {
+    if (block.type === 'text' && block.text) {
+      textParts.push(block.text);
+    } else if (block.type === 'toolCall' && block.name) {
+      textParts.push(`[Tool: ${block.name}]`);
+    }
+  }
+  
+  return textParts.join('\n');
 }
 
 export interface LogEntry {
@@ -105,9 +123,9 @@ export async function GET(request: NextRequest) {
         let msgIndex = 0;
         for (const msg of history.messages || []) {
           if (msg.role === 'assistant' && msg.content) {
-            const content = typeof msg.content === 'string' 
-              ? msg.content 
-              : JSON.stringify(msg.content);
+            // Extract text from ContentBlock[]
+            const content = extractTextContent(msg.content);
+            if (!content.trim()) continue;
             
             // Truncate long messages
             const truncated = content.length > 200 
@@ -117,7 +135,7 @@ export async function GET(request: NextRequest) {
             logs.push({
               id: `session-${agentId}-${msgIndex++}`,
               type: 'session',
-              timestamp: new Date().toISOString(), // Gateway doesn't provide timestamps per message
+              timestamp: msg.timestamp ? new Date(msg.timestamp).toISOString() : new Date().toISOString(),
               message: truncated,
               agentId,
             });
