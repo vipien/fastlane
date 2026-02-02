@@ -19,27 +19,7 @@ export type NewSourceConfig = typeof sourceConfigs.$inferInsert;
 
 // slack_item_dates removed
 
-// General scheduled items table (for Trello cards and Slack items dragged to calendar)
-export const scheduledItems = sqliteTable('scheduled_items', {
-  itemId: text('item_id').primaryKey(), // e.g., "trello:abc123" or "slack:xyz789"
-  scheduledDate: text('scheduled_date').notNull(), // e.g., "2024-01-20"
-  scheduledTime: text('scheduled_time'), // e.g., "14:30" (optional)
-  // Item metadata for preservation when external source no longer returns the item
-  sourceInstanceId: text('source_instance_id'), // e.g., "trello_abc123"
-  sourceType: text('source_type'), // 'trello' | 'slack' | 'jira'
-  title: text('title'),
-  description: text('description'),
-  color: text('color'),
-  sourceUrl: text('source_url'),
-  metadata: text('metadata'), // JSON string of type-specific metadata (TrelloMetadata, JiraMetadata, etc.)
-  isComplete: integer('is_complete', { mode: 'boolean' }).default(false),
-  completedAt: integer('completed_at', { mode: 'timestamp' }),
-  createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-});
-
-export type ScheduledItem = typeof scheduledItems.$inferSelect;
-export type NewScheduledItem = typeof scheduledItems.$inferInsert;
+// scheduled_items removed - tasks table handles scheduling directly
 
 // next_items removed
 

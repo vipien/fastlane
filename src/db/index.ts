@@ -44,6 +44,7 @@ if (tableExists('tasks')) {
 // Drop unused tables
 try { sqlite.exec(`DROP TABLE IF EXISTS next_items`); } catch {}
 try { sqlite.exec(`DROP TABLE IF EXISTS slack_item_dates`); } catch {}
+try { sqlite.exec(`DROP TABLE IF EXISTS scheduled_items`); } catch {}
 
 // ============================================
 // TABLE DEFINITIONS
@@ -100,24 +101,7 @@ sqlite.exec(`
   )
 `);
 
-sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS scheduled_items (
-    item_id TEXT PRIMARY KEY NOT NULL,
-    scheduled_date TEXT NOT NULL,
-    scheduled_time TEXT,
-    source_instance_id TEXT,
-    source_type TEXT,
-    title TEXT,
-    description TEXT,
-    color TEXT,
-    source_url TEXT,
-    metadata TEXT,
-    is_complete INTEGER DEFAULT 0,
-    completed_at INTEGER,
-    created_at INTEGER,
-    updated_at INTEGER
-  )
-`);
+// scheduled_items table removed
 
 sqlite.exec(`
   CREATE TABLE IF NOT EXISTS recurring_task_exceptions (

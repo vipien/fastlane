@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useLayoutEffect, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -55,11 +55,7 @@ export default function Home() {
     if (savedOpen !== null) setCalendarOpen(savedOpen === 'true');
   }, []);
 
-  // Force dark mode
-  useLayoutEffect(() => {
-    document.documentElement.classList.add('dark');
-    return () => document.documentElement.classList.remove('dark');
-  }, []);
+  // Theme is now managed by ThemeProvider in layout.tsx
 
   // Initial data fetch + polling
   useEffect(() => {
