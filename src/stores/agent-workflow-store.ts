@@ -129,16 +129,27 @@ export const useAgentWorkflowStore = create<AgentWorkflowState>()(
       },
 
       fetchLogs: async (agentId?: string) => {
+        if (!agentId) {
+          set({ logs: [] });
+          return;
+        }
         try {
-          const url = agentId 
-            ? `/api/agent-workflow/logs?agentId=${agentId}&limit=50`
-            : '/api/agent-workflow/logs?limit=50';
-          const res = await fetch(url);
+          // Use same endpoint as AgentLogs component (which works)
+          const res = await fetch(`/api/agents/${agentId}/logs?limit=50`);
           if (!res.ok) throw new Error('Failed to fetch logs');
           const data = await res.json();
-          set({ logs: data.logs || [] });
+          // API returns AgentLog[], convert to LogEntry[]
+          const logs = (data || []).map((log: { at: string; role: string; message: string }, i: number) => ({
+            id: `log-${i}`,
+            type: 'session' as const,
+            timestamp: log.at,
+            message: log.message,
+            agentId,
+          }));
+          set({ logs });
         } catch (err) {
           console.error('Error fetching logs:', err);
+          set({ logs: [] });
         }
       },
 
