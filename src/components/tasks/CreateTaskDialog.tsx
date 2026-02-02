@@ -32,7 +32,7 @@ import { AppMetadata, UnifiedCalendarItem } from '@/types';
 import { RecurrencePicker } from './RecurrencePicker';
 import { RecurrencePreset } from '@/lib/rrule-utils';
 
-type TaskState = 'unscheduled' | 'scheduled';
+type TaskState = 'backlog' | 'scheduled';
 
 interface TaskLogEntry {
   id: string;
@@ -97,7 +97,7 @@ export function CreateTaskDialog({
 }: CreateTaskDialogProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [state, setState] = useState<TaskState>('unscheduled');
+  const [state, setState] = useState<TaskState>('backlog');
   const [scheduledDate, setScheduledDate] = useState<Date | undefined>();
   const [scheduledTime, setScheduledTime] = useState('');
   const [rrule, setRrule] = useState<string | null>(null);
@@ -140,7 +140,7 @@ export function CreateTaskDialog({
             setRrule(taskRrule);
           }
         } else {
-          setState('unscheduled');
+          setState('backlog');
         }
       }
     }
@@ -212,7 +212,7 @@ export function CreateTaskDialog({
   const resetForm = () => {
     setTitle('');
     setDescription('');
-    setState('unscheduled');
+    setState('backlog');
     setScheduledDate(undefined);
     setScheduledTime('');
     setRrule(null);
@@ -330,7 +330,7 @@ export function CreateTaskDialog({
 
   const stateOptions: Array<{ value: TaskState; label: string; icon: React.ReactNode; description: string }> = [
     {
-      value: 'unscheduled',
+      value: 'backlog',
       label: 'Tarea',
       icon: <Inbox className="h-4 w-4" />,
       description: 'Va al Backlog',

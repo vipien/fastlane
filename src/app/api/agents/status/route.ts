@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/db';
-import { nativeTasks } from '@/db/schema';
+import { tasks as tasksTable } from '@/db/schema';
 import { eq, and, isNotNull, sql } from 'drizzle-orm';
 import { getGatewayClient, initGatewayClient } from '@/lib/gateway';
 import { loadGatewayConfig } from '@/lib/gateway/config';
@@ -55,18 +55,18 @@ interface AgentStatusInfo {
 // GET /api/agents/status
 export async function GET() {
   try {
-    // Get task counts per agent from native_tasks
+    // Get task counts per agent from tasks
     const taskCounts = await db
       .select({
-        agentId: nativeTasks.agentId,
+        agentId: tasksTable.agentId,
         count: sql<number>`count(*)`.as('count'),
       })
-      .from(nativeTasks)
+      .from(tasksTable)
       .where(and(
-        eq(nativeTasks.isComplete, false),
-        isNotNull(nativeTasks.agentId)
+        eq(tasksTable.isComplete, false),
+        isNotNull(tasksTable.agentId)
       ))
-      .groupBy(nativeTasks.agentId);
+      .groupBy(tasksTable.agentId);
 
     const countMap = new Map<string, number>();
     for (const { agentId, count } of taskCounts) {

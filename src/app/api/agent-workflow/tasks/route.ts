@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
-import { nativeTasks } from '@/db/schema';
+import { tasks as tasksTable } from '@/db/schema';
 import { eq, and } from 'drizzle-orm';
 
 export const dynamic = 'force-dynamic';
@@ -30,14 +30,14 @@ export async function GET(request: NextRequest) {
 
     // Build conditions
     const conditions: ReturnType<typeof eq>[] = [];
-    conditions.push(eq(nativeTasks.isComplete, false));
+    conditions.push(eq(tasksTable.isComplete, false));
 
     if (agentId) {
-      conditions.push(eq(nativeTasks.agentId, agentId));
+      conditions.push(eq(tasksTable.agentId, agentId));
     }
 
     // Get all tasks
-    const tasks = await db.select().from(nativeTasks).where(and(...conditions));
+    const tasks = await db.select().from(tasksTable).where(and(...conditions));
 
     // Map to WorkflowTask
     const workflowTasks: WorkflowTask[] = tasks.map((task) => ({
@@ -86,12 +86,12 @@ export async function POST(request: NextRequest) {
 
     // Update task's agentId
     await db
-      .update(nativeTasks)
+      .update(tasksTable)
       .set({ 
         agentId: agentId || null,
         updatedAt: new Date(),
       })
-      .where(eq(nativeTasks.id, taskId));
+      .where(eq(tasksTable.id, taskId));
 
     return NextResponse.json({ success: true });
   } catch (error) {

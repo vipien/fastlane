@@ -385,7 +385,7 @@ export default function Home() {
             color: '#3b82f6',
             metadata: {
               type: 'app' as const,
-              state: editingTask.state as 'unscheduled' | 'next' | 'scheduled',
+              state: editingTask.state as 'backlog' | 'scheduled' | 'completed',
               scheduledDate: editingTask.scheduledDate || undefined,
               scheduledTime: editingTask.scheduledTime || undefined,
               isComplete: editingTask.isComplete,

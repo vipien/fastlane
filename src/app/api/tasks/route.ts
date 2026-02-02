@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
-import { nativeTasks, taskLogs } from '@/db/schema';
+import { tasks as tasksTable, taskLogs } from '@/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 
@@ -19,17 +19,17 @@ export async function GET(request: NextRequest) {
     const conditions = [];
 
     if (agentId !== null && agentId !== '') {
-      conditions.push(eq(nativeTasks.agentId, agentId));
+      conditions.push(eq(tasksTable.agentId, agentId));
     }
 
     if (isCompleteParam !== null && isCompleteParam !== '') {
       const parsed = isCompleteParam === '1' || isCompleteParam === 'true';
-      conditions.push(eq(nativeTasks.isComplete, parsed));
+      conditions.push(eq(tasksTable.isComplete, parsed));
     }
 
     const tasks = conditions.length
-      ? await db.select().from(nativeTasks).where(and(...conditions))
-      : await db.select().from(nativeTasks);
+      ? await db.select().from(tasksTable).where(and(...conditions))
+      : await db.select().from(tasksTable);
 
     return NextResponse.json({ tasks });
   } catch (error) {
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
     const {
       title,
       description,
-      state = 'unscheduled',
+      state = 'backlog',
       scheduledDate,
       scheduledTime,
       rrule,
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate state
-    const validStates = ['unscheduled', 'next', 'scheduled'];
+    const validStates = ['backlog', 'next', 'scheduled'];
     if (!validStates.includes(state)) {
       return NextResponse.json(
         { error: `Invalid state. Must be one of: ${validStates.join(', ')}` },
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
     const now = new Date();
 
     // Create the task
-    await db.insert(nativeTasks).values({
+    await db.insert(tasksTable).values({
       id: taskId,
       title: title.trim(),
       description: description?.trim() || null,
@@ -133,8 +133,8 @@ export async function POST(request: NextRequest) {
     // Fetch and return the created task
     const [newTask] = await db
       .select()
-      .from(nativeTasks)
-      .where(eq(nativeTasks.id, taskId))
+      .from(tasksTable)
+      .where(eq(tasksTable.id, taskId))
       .limit(1);
 
     return NextResponse.json({ task: newTask }, { status: 201 });

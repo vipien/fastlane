@@ -17,7 +17,7 @@ import {
 } from '@/types';
 import { addDays, format, startOfWeek, parseISO } from 'date-fns';
 import { db } from '@/db';
-import { sourceConfigs, scheduledItems as scheduledItemsTable, nextItems as nextItemsTable, nativeTasks, recurringTaskExceptions } from '@/db/schema';
+import { sourceConfigs, scheduledItems as scheduledItemsTable, tasks as tasksTable, recurringTaskExceptions } from '@/db/schema';
 import { decrypt } from '@/lib/encryption';
 import { eq, asc } from 'drizzle-orm';
 // Priority types removed - Priority system removed
@@ -30,7 +30,7 @@ const APP_TASKS_SOURCE_ID = 'app_tasks';
 
 // Helper to convert a native task to UnifiedCalendarItem
 function nativeTaskToCalendarItem(
-  task: typeof nativeTasks.$inferSelect,
+  task: typeof tasksTable.$inferSelect,
   occurrenceDate?: string // For recurring task occurrences
 ): UnifiedCalendarItem {
   // Use occurrence date if provided, otherwise use task's scheduled date
@@ -57,7 +57,7 @@ function nativeTaskToCalendarItem(
     sourceUrl: '',
     metadata: {
       type: 'app',
-      state: task.state as 'unscheduled' | 'next' | 'scheduled',
+      state: task.state as 'backlog' | 'scheduled' | 'completed',
       scheduledDate: dateToUse || undefined,
       scheduledTime: task.scheduledTime || undefined,
       isComplete: task.isComplete ?? false,
@@ -73,7 +73,7 @@ function nativeTaskToCalendarItem(
 
 // Expand recurring tasks into individual occurrences within a date range
 async function expandRecurringTask(
-  task: typeof nativeTasks.$inferSelect,
+  task: typeof tasksTable.$inferSelect,
   rangeStart: Date,
   rangeEnd: Date
 ): Promise<UnifiedCalendarItem[]> {
@@ -153,14 +153,10 @@ export async function GET(request: NextRequest) {
     userScheduledItems.map((item) => [item.itemId, item])
   );
 
-  // Get next items from database
-  const userNextItems = await db.select().from(nextItemsTable);
-  const nextItemsMap = new Map(
-    userNextItems.map((item) => [item.itemId, item])
-  );
+  // nextItems table removed - tasks use state field instead
 
   // Get native tasks (created directly in the app)
-  const allNativeTasks = await db.select().from(nativeTasks);
+  const allTasks = await db.select().from(tasksTable);
 
   // Get configured sources from database
   const configuredSources = await db
@@ -179,7 +175,7 @@ export async function GET(request: NextRequest) {
     const rangeStart = parseISO(start);
     const rangeEnd = parseISO(end);
 
-    for (const task of allNativeTasks) {
+    for (const task of allTasks) {
       if (task.state === 'scheduled') {
         if (task.isRecurring && task.rrule) {
           // Expand recurring task into occurrences
@@ -188,7 +184,7 @@ export async function GET(request: NextRequest) {
         } else {
           scheduled.push(nativeTaskToCalendarItem(task));
         }
-      } else if (task.state === 'next') {
+      } else if (task.state === 'backlog') {
         nextItems.push(nativeTaskToCalendarItem(task));
       } else {
         unscheduled.push(nativeTaskToCalendarItem(task));
@@ -199,7 +195,7 @@ export async function GET(request: NextRequest) {
 
     // Build sources list (only app source if we have native tasks)
     const sources: SourceConfig[] = [];
-    if (allNativeTasks.length > 0) {
+    if (allTasks.length > 0) {
       sources.push({
         id: APP_TASKS_SOURCE_ID,
         sourceType: 'app',
@@ -313,7 +309,6 @@ export async function GET(request: NextRequest) {
     // Helper function to categorize an item
     const categorizeItem = (item: UnifiedCalendarItem) => {
       const userSchedule = scheduledItemsMap.get(item.id);
-      const nextItemRecord = nextItemsMap.get(item.id);
 
       if (userSchedule) {
         const startDateTime = userSchedule.scheduledTime
@@ -323,12 +318,6 @@ export async function GET(request: NextRequest) {
           ...item,
           start: startDateTime,
           isAllDay: !userSchedule.scheduledTime,
-        });
-      } else if (nextItemRecord) {
-        // Propagate isComplete status from database
-        nextItems.push({
-          ...item,
-          isComplete: nextItemRecord.isComplete ?? item.isComplete ?? false,
         });
       } else {
         unscheduledItems.push(item);
@@ -359,7 +348,7 @@ export async function GET(request: NextRequest) {
     const rangeStart = parseISO(start);
     const rangeEnd = parseISO(end);
 
-    for (const task of allNativeTasks) {
+    for (const task of allTasks) {
       if (task.state === 'scheduled') {
         if (task.isRecurring && task.rrule) {
           // Expand recurring task into occurrences
@@ -368,7 +357,7 @@ export async function GET(request: NextRequest) {
         } else {
           scheduledItems.push(nativeTaskToCalendarItem(task));
         }
-      } else if (task.state === 'next') {
+      } else if (task.state === 'backlog') {
         nextItems.push(nativeTaskToCalendarItem(task));
       } else {
         unscheduledItems.push(nativeTaskToCalendarItem(task));
@@ -424,43 +413,6 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Check next items in DB that weren't returned by API
-    for (const dbItem of userNextItems) {
-      // Skip if item was fetched from external source
-      if (fetchedItemIds.has(dbItem.itemId)) continue;
-
-      // Skip if no stored metadata (old record without preservation data)
-      if (!dbItem.metadata || !dbItem.sourceInstanceId) continue;
-
-      // Mark as complete in database if not already marked
-      if (!dbItem.isComplete) {
-        await db
-          .update(nextItemsTable)
-          .set({ isComplete: true, completedAt: new Date() })
-          .where(eq(nextItemsTable.itemId, dbItem.itemId));
-      }
-
-      // Reconstruct item from stored metadata
-      try {
-        const metadata = JSON.parse(dbItem.metadata);
-        nextItems.push({
-          id: dbItem.itemId,
-          sourceInstanceId: dbItem.sourceInstanceId,
-          sourceType: dbItem.sourceType as SourceType,
-          title: dbItem.title || 'Untitled',
-          description: dbItem.description || undefined,
-          start: new Date().toISOString(),
-          isAllDay: true,
-          color: dbItem.color || '#888888',
-          sourceUrl: dbItem.sourceUrl || '',
-          metadata: { ...metadata, isComplete: true },
-        });
-        fetchedItemIds.add(dbItem.itemId);
-      } catch (e) {
-        console.error(`Failed to reconstruct next item ${dbItem.itemId}:`, e);
-      }
-    }
-
     // Sort scheduled items by start date
     scheduledItems.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
 
@@ -475,7 +427,7 @@ export async function GET(request: NextRequest) {
     }));
 
     // Add "Mis Tareas" source if there are any native tasks
-    if (allNativeTasks.length > 0) {
+    if (allTasks.length > 0) {
       sources.push({
         id: APP_TASKS_SOURCE_ID,
         sourceType: 'app',

@@ -1,7 +1,4 @@
 import { UnifiedCalendarItem, SlackMetadata, SlackCredentials } from '@/types';
-import { db } from '@/db';
-import { slackItemDates } from '@/db/schema';
-import { eq } from 'drizzle-orm';
 
 // The emoji used to mark messages for the app (📋 = clipboard)
 export const SLACK_TRIGGER_EMOJI = 'clipboard';
@@ -94,11 +91,6 @@ export async function fetchSlackSavedItems(
 
     console.log(`Slack: ${filteredItems.length} items with :${SLACK_TRIGGER_EMOJI}: emoji`);
 
-    // Get assigned dates from database
-    const assignedDates = await db.select().from(slackItemDates);
-    const dateMap = new Map(assignedDates.map((d) => [d.slackItemId, d.assignedDate]));
-
-    const scheduled: UnifiedCalendarItem[] = [];
     const unscheduled: UnifiedCalendarItem[] = [];
 
     for (const item of filteredItems) {
@@ -110,11 +102,9 @@ export async function fetchSlackSavedItems(
       let messageTs: string | undefined;
 
       if (item.type === 'message' && item.message) {
-        // Create unique ID from channel + timestamp
         itemId = `${item.channel}:${item.message.ts}`;
         title = item.message.text?.slice(0, 100) || 'Slack message';
         sourceUrl = item.message.permalink || '';
-        // Convert Slack timestamp to ISO date
         savedAt = new Date(parseFloat(item.message.ts) * 1000).toISOString();
         channelId = item.channel;
         messageTs = item.message.ts;
@@ -136,28 +126,20 @@ export async function fetchSlackSavedItems(
         savedAt,
       };
 
-      const assignedDate = dateMap.get(itemId);
-
-      const calendarItem: UnifiedCalendarItem = {
+      unscheduled.push({
         id: `${instanceId}:${itemId}`,
         sourceInstanceId: instanceId,
         sourceType: 'slack',
         title: title.length > 100 ? title.slice(0, 97) + '...' : title,
-        start: assignedDate || savedAt,
+        start: savedAt,
         isAllDay: true,
         color: instanceColor,
         sourceUrl,
         metadata,
-      };
-
-      if (assignedDate) {
-        scheduled.push(calendarItem);
-      } else {
-        unscheduled.push(calendarItem);
-      }
+      });
     }
 
-    return { scheduled, unscheduled };
+    return { scheduled: [], unscheduled };
   } catch (error) {
     console.error('Error fetching Slack saved items:', error);
     return { scheduled: [], unscheduled: [] };
@@ -222,29 +204,4 @@ export async function validateSlackCredentials(
   }
 }
 
-export async function assignDateToSlackItem(
-  slackItemId: string,
-  assignedDate: string
-): Promise<void> {
-  const existingRecord = await db
-    .select()
-    .from(slackItemDates)
-    .where(eq(slackItemDates.slackItemId, slackItemId))
-    .limit(1);
-
-  if (existingRecord.length > 0) {
-    await db
-      .update(slackItemDates)
-      .set({ assignedDate, updatedAt: new Date() })
-      .where(eq(slackItemDates.slackItemId, slackItemId));
-  } else {
-    await db.insert(slackItemDates).values({
-      slackItemId,
-      assignedDate,
-    });
-  }
-}
-
-export async function removeDateFromSlackItem(slackItemId: string): Promise<void> {
-  await db.delete(slackItemDates).where(eq(slackItemDates.slackItemId, slackItemId));
-}
+// Date assignment functions removed - Slack items are now handled as tasks

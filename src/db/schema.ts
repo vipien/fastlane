@@ -17,15 +17,7 @@ export const sourceConfigs = sqliteTable('source_configs', {
 export type SourceConfig = typeof sourceConfigs.$inferSelect;
 export type NewSourceConfig = typeof sourceConfigs.$inferInsert;
 
-export const slackItemDates = sqliteTable('slack_item_dates', {
-  slackItemId: text('slack_item_id').primaryKey(),
-  assignedDate: text('assigned_date').notNull(),
-  createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-});
-
-export type SlackItemDate = typeof slackItemDates.$inferSelect;
-export type NewSlackItemDate = typeof slackItemDates.$inferInsert;
+// slack_item_dates removed
 
 // General scheduled items table (for Trello cards and Slack items dragged to calendar)
 export const scheduledItems = sqliteTable('scheduled_items', {
@@ -49,24 +41,7 @@ export const scheduledItems = sqliteTable('scheduled_items', {
 export type ScheduledItem = typeof scheduledItems.$inferSelect;
 export type NewScheduledItem = typeof scheduledItems.$inferInsert;
 
-// Next items - items marked as "next up" but without a specific scheduled time
-export const nextItems = sqliteTable('next_items', {
-  itemId: text('item_id').primaryKey(), // e.g., "trello:abc123" or "slack:xyz789"
-  // Item metadata for preservation when external source no longer returns the item
-  sourceInstanceId: text('source_instance_id'), // e.g., "trello_abc123"
-  sourceType: text('source_type'), // 'trello' | 'slack' | 'jira'
-  title: text('title'),
-  description: text('description'),
-  color: text('color'),
-  sourceUrl: text('source_url'),
-  metadata: text('metadata'), // JSON string of type-specific metadata
-  isComplete: integer('is_complete', { mode: 'boolean' }).default(false),
-  completedAt: integer('completed_at', { mode: 'timestamp' }),
-  addedAt: integer('added_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
-});
-
-export type NextItem = typeof nextItems.$inferSelect;
-export type NewNextItem = typeof nextItems.$inferInsert;
+// next_items removed
 
 // Task logs - audit/event stream for native_tasks (multi-agent)
 export const taskLogs = sqliteTable('task_logs', {
@@ -82,35 +57,42 @@ export const taskLogs = sqliteTable('task_logs', {
 export type TaskLog = typeof taskLogs.$inferSelect;
 export type NewTaskLog = typeof taskLogs.$inferInsert;
 
-// Native tasks - tasks created directly in the app (and optionally imported)
-export const nativeTasks = sqliteTable('native_tasks', {
-  id: text('id').primaryKey(), // Format: "app_tasks:uuid"
+// Tasks - all tasks (created in app or imported from external sources)
+export const tasks = sqliteTable('tasks', {
+  id: text('id').primaryKey(),
   title: text('title').notNull(),
   description: text('description'),
-  source: text('source').notNull().default('native'), // 'native' | 'trello' | 'slack' | 'gcal'
+  
+  // Source tracking
+  source: text('source').notNull().default('app'), // 'app' | 'trello' | 'slack' | 'jira' | 'gcal'
+  sourceId: text('source_id'), // External item ID (e.g., Trello card ID)
+  sourceInstanceId: text('source_instance_id'), // Which account/board (e.g., "trello_abc123")
+  
+  // State: backlog (unassigned), assigned (to agent), scheduled (on calendar), completed
+  state: text('state').notNull().default('backlog'), // 'backlog' | 'assigned' | 'scheduled' | 'completed'
   isComplete: integer('is_complete', { mode: 'boolean' }).default(false),
   completedAt: integer('completed_at', { mode: 'timestamp' }),
 
-  // Multi-agent fields (MVP v3)
-  agentId: text('agent_id'), // "neo" | "lara" | null (no FK)
+  // Agent assignment
+  agentId: text('agent_id'),
   startedAt: integer('started_at', { mode: 'timestamp' }),
   failedAt: integer('failed_at', { mode: 'timestamp' }),
   lastError: text('last_error'),
 
-  // State determines where the task appears: unscheduled (inbox), next, or scheduled
-  state: text('state').notNull().default('unscheduled'), // 'unscheduled' | 'next' | 'scheduled'
-  // For scheduled tasks
-  scheduledDate: text('scheduled_date'), // e.g., "2024-01-20"
-  scheduledTime: text('scheduled_time'), // e.g., "14:30" (optional)
-  // Recurring task fields
-  rrule: text('rrule'), // RFC 5545 RRULE string, e.g., "FREQ=WEEKLY;BYDAY=MO,WE,FR"
+  // Scheduling
+  scheduledDate: text('scheduled_date'),
+  scheduledTime: text('scheduled_time'),
+  
+  // Recurring
+  rrule: text('rrule'),
   isRecurring: integer('is_recurring', { mode: 'boolean' }).default(false),
+  
   createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
 });
 
-export type NativeTask = typeof nativeTasks.$inferSelect;
-export type NewNativeTask = typeof nativeTasks.$inferInsert;
+export type Task = typeof tasks.$inferSelect;
+export type NewTask = typeof tasks.$inferInsert;
 
 // Recurring task exceptions - stores modifications/completions/deletions for individual occurrences
 export const recurringTaskExceptions = sqliteTable('recurring_task_exceptions', {

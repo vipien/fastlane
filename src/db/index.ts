@@ -7,7 +7,48 @@ const dbPath = path.join(process.cwd(), 'productivity.db');
 const sqlite = new Database(dbPath);
 export const db = drizzle(sqlite, { schema });
 
-// Initialize all tables
+// Helper function to safely add a column if it doesn't exist
+function addColumnIfNotExists(table: string, column: string, type: string) {
+  try {
+    sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  } catch {
+    // Column already exists, ignore
+  }
+}
+
+// Helper to check if table exists
+function tableExists(name: string): boolean {
+  const result = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`).get(name);
+  return !!result;
+}
+
+// ============================================
+// MIGRATIONS
+// ============================================
+
+// Migration: Rename native_tasks -> tasks (if needed)
+if (tableExists('native_tasks') && !tableExists('tasks')) {
+  sqlite.exec(`ALTER TABLE native_tasks RENAME TO tasks`);
+  // Update state values: 'unscheduled' -> 'backlog', 'next' -> 'backlog'
+  sqlite.exec(`UPDATE tasks SET state = 'backlog' WHERE state IN ('unscheduled', 'next')`);
+  // Update source values: 'native' -> 'app'
+  sqlite.exec(`UPDATE tasks SET source = 'app' WHERE source = 'native'`);
+}
+
+// Add new columns to tasks table
+if (tableExists('tasks')) {
+  addColumnIfNotExists('tasks', 'source_id', 'TEXT');
+  addColumnIfNotExists('tasks', 'source_instance_id', 'TEXT');
+}
+
+// Drop unused tables
+try { sqlite.exec(`DROP TABLE IF EXISTS next_items`); } catch {}
+try { sqlite.exec(`DROP TABLE IF EXISTS slack_item_dates`); } catch {}
+
+// ============================================
+// TABLE DEFINITIONS
+// ============================================
+
 sqlite.exec(`
   CREATE TABLE IF NOT EXISTS source_configs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -24,11 +65,38 @@ sqlite.exec(`
 `);
 
 sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS slack_item_dates (
-    slack_item_id TEXT PRIMARY KEY,
-    assigned_date TEXT NOT NULL,
+  CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT,
+    source TEXT NOT NULL DEFAULT 'app',
+    source_id TEXT,
+    source_instance_id TEXT,
+    state TEXT DEFAULT 'backlog' NOT NULL,
+    is_complete INTEGER DEFAULT 0,
+    completed_at INTEGER,
+    agent_id TEXT,
+    started_at INTEGER,
+    failed_at INTEGER,
+    last_error TEXT,
+    scheduled_date TEXT,
+    scheduled_time TEXT,
+    rrule TEXT,
+    is_recurring INTEGER DEFAULT 0,
     created_at INTEGER,
     updated_at INTEGER
+  )
+`);
+
+sqlite.exec(`
+  CREATE TABLE IF NOT EXISTS task_logs (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    agent TEXT,
+    at INTEGER,
+    message TEXT,
+    payload TEXT DEFAULT '{}'
   )
 `);
 
@@ -52,44 +120,6 @@ sqlite.exec(`
 `);
 
 sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS next_items (
-    item_id TEXT PRIMARY KEY NOT NULL,
-    source_instance_id TEXT,
-    source_type TEXT,
-    title TEXT,
-    description TEXT,
-    color TEXT,
-    source_url TEXT,
-    metadata TEXT,
-    is_complete INTEGER DEFAULT 0,
-    completed_at INTEGER,
-    added_at INTEGER
-  )
-`);
-
-sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS native_tasks (
-    id TEXT PRIMARY KEY NOT NULL,
-    title TEXT NOT NULL,
-    description TEXT,
-    source TEXT NOT NULL DEFAULT 'native',
-    is_complete INTEGER DEFAULT 0,
-    completed_at INTEGER,
-    agent_id TEXT,
-    started_at INTEGER,
-    failed_at INTEGER,
-    last_error TEXT,
-    state TEXT DEFAULT 'unscheduled' NOT NULL,
-    scheduled_date TEXT,
-    scheduled_time TEXT,
-    rrule TEXT,
-    is_recurring INTEGER DEFAULT 0,
-    created_at INTEGER,
-    updated_at INTEGER
-  )
-`);
-
-sqlite.exec(`
   CREATE TABLE IF NOT EXISTS recurring_task_exceptions (
     id TEXT PRIMARY KEY NOT NULL,
     parent_task_id TEXT NOT NULL,
@@ -105,61 +135,8 @@ sqlite.exec(`
   )
 `);
 
-// Kanban boards removed
-
-// Task logs (multi-agent audit)
-sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS task_logs (
-    id TEXT PRIMARY KEY,
-    task_id TEXT NOT NULL,
-    type TEXT NOT NULL,
-    agent TEXT,
-    at INTEGER,
-    message TEXT,
-    payload TEXT DEFAULT '{}'
-  )
-`);
-
-// Indexes for task_logs
-try { sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_task_logs_task_id ON task_logs(task_id);`); } catch {}
-try { sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_task_logs_at ON task_logs(at DESC);`); } catch {}
-
-// Helper function to safely add a column if it doesn't exist
-function addColumnIfNotExists(table: string, column: string, type: string) {
-  try {
-    sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
-  } catch (e) {
-    // Column already exists, ignore the error
-  }
-}
-
-// Migration: Add multi-agent columns to native_tasks
-addColumnIfNotExists('native_tasks', 'source', "TEXT NOT NULL DEFAULT 'native'");
-addColumnIfNotExists('native_tasks', 'agent_id', 'TEXT');
-addColumnIfNotExists('native_tasks', 'started_at', 'INTEGER');
-addColumnIfNotExists('native_tasks', 'failed_at', 'INTEGER');
-addColumnIfNotExists('native_tasks', 'last_error', 'TEXT');
-
-// Migration: Add metadata columns to scheduled_items for item preservation
-addColumnIfNotExists('scheduled_items', 'source_instance_id', 'TEXT');
-addColumnIfNotExists('scheduled_items', 'source_type', 'TEXT');
-addColumnIfNotExists('scheduled_items', 'title', 'TEXT');
-addColumnIfNotExists('scheduled_items', 'description', 'TEXT');
-addColumnIfNotExists('scheduled_items', 'color', 'TEXT');
-addColumnIfNotExists('scheduled_items', 'source_url', 'TEXT');
-addColumnIfNotExists('scheduled_items', 'metadata', 'TEXT');
-addColumnIfNotExists('scheduled_items', 'is_complete', 'INTEGER DEFAULT 0');
-addColumnIfNotExists('scheduled_items', 'completed_at', 'INTEGER');
-
-// Migration: Add metadata columns to next_items for item preservation
-addColumnIfNotExists('next_items', 'source_instance_id', 'TEXT');
-addColumnIfNotExists('next_items', 'source_type', 'TEXT');
-addColumnIfNotExists('next_items', 'title', 'TEXT');
-addColumnIfNotExists('next_items', 'description', 'TEXT');
-addColumnIfNotExists('next_items', 'color', 'TEXT');
-addColumnIfNotExists('next_items', 'source_url', 'TEXT');
-addColumnIfNotExists('next_items', 'metadata', 'TEXT');
-addColumnIfNotExists('next_items', 'is_complete', 'INTEGER DEFAULT 0');
-addColumnIfNotExists('next_items', 'completed_at', 'INTEGER');
-
-// item_priorities table removed - Priority system removed
+// Indexes
+try { sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_task_logs_task_id ON task_logs(task_id)`); } catch {}
+try { sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_task_logs_at ON task_logs(at DESC)`); } catch {}
+try { sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_tasks_state ON tasks(state)`); } catch {}
+try { sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_tasks_agent_id ON tasks(agent_id)`); } catch {}

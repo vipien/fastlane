@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
-import { nativeTasks, taskLogs } from '@/db/schema';
+import { tasks as tasksTable, taskLogs } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 
@@ -16,8 +16,8 @@ export async function GET(
 
     const [task] = await db
       .select()
-      .from(nativeTasks)
-      .where(eq(nativeTasks.id, id))
+      .from(tasksTable)
+      .where(eq(tasksTable.id, id))
       .limit(1);
 
     if (!task) {
@@ -50,8 +50,8 @@ export async function PATCH(
 
     const [existing] = await db
       .select()
-      .from(nativeTasks)
-      .where(eq(nativeTasks.id, id))
+      .from(tasksTable)
+      .where(eq(tasksTable.id, id))
       .limit(1);
 
     if (!existing) {
@@ -167,12 +167,12 @@ export async function PATCH(
     }
 
     // Apply update
-    await db.update(nativeTasks).set(updates).where(eq(nativeTasks.id, id));
+    await db.update(tasksTable).set(updates).where(eq(tasksTable.id, id));
 
     const [updatedTask] = await db
       .select()
-      .from(nativeTasks)
-      .where(eq(nativeTasks.id, id))
+      .from(tasksTable)
+      .where(eq(tasksTable.id, id))
       .limit(1);
 
     return NextResponse.json({ task: updatedTask });
@@ -195,8 +195,8 @@ export async function PUT(
     // Check if task exists
     const [existing] = await db
       .select()
-      .from(nativeTasks)
-      .where(eq(nativeTasks.id, id))
+      .from(tasksTable)
+      .where(eq(tasksTable.id, id))
       .limit(1);
 
     if (!existing) {
@@ -226,7 +226,7 @@ export async function PUT(
     }
 
     if (state !== undefined) {
-      const validStates = ['unscheduled', 'next', 'scheduled'];
+      const validStates = ['backlog', 'next', 'scheduled'];
       if (!validStates.includes(state)) {
         return NextResponse.json(
           { error: `Invalid state. Must be one of: ${validStates.join(', ')}` },
@@ -264,15 +264,15 @@ export async function PUT(
 
     // Update the task
     await db
-      .update(nativeTasks)
+      .update(tasksTable)
       .set(updates)
-      .where(eq(nativeTasks.id, id));
+      .where(eq(tasksTable.id, id));
 
     // Fetch and return updated task
     const [updatedTask] = await db
       .select()
-      .from(nativeTasks)
-      .where(eq(nativeTasks.id, id))
+      .from(tasksTable)
+      .where(eq(tasksTable.id, id))
       .limit(1);
 
     return NextResponse.json({ task: updatedTask });
@@ -295,9 +295,9 @@ export async function DELETE(
 
     // Check if task exists
     const [existing] = await db
-      .select({ id: nativeTasks.id })
-      .from(nativeTasks)
-      .where(eq(nativeTasks.id, id))
+      .select({ id: tasksTable.id })
+      .from(tasksTable)
+      .where(eq(tasksTable.id, id))
       .limit(1);
 
     if (!existing) {
@@ -308,7 +308,7 @@ export async function DELETE(
     }
 
     // Delete the task
-    await db.delete(nativeTasks).where(eq(nativeTasks.id, id));
+    await db.delete(tasksTable).where(eq(tasksTable.id, id));
 
     return NextResponse.json({ success: true });
   } catch (error) {

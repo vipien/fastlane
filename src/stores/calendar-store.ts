@@ -279,7 +279,7 @@ export const useCalendarStore = create<CalendarState>()(
         try {
           // For native tasks, update the task state directly
           if (item.sourceType === 'app') {
-            const newState = moveToNext ? 'next' : 'unscheduled';
+            const newState = moveToNext ? 'backlog' : 'backlog';
             const response = await fetch(`/api/tasks/${itemId}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
@@ -351,7 +351,7 @@ export const useCalendarStore = create<CalendarState>()(
             const response = await fetch(`/api/tasks/${itemId}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ state: 'next' }),
+              body: JSON.stringify({ state: 'backlog' }),
             });
             if (!response.ok) throw new Error('Failed to update native task');
           } else {
@@ -397,7 +397,7 @@ export const useCalendarStore = create<CalendarState>()(
             const response = await fetch(`/api/tasks/${itemId}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ state: 'unscheduled' }),
+              body: JSON.stringify({ state: 'backlog' }),
             });
             if (!response.ok) throw new Error('Failed to update native task');
           } else {
@@ -418,14 +418,14 @@ export const useCalendarStore = create<CalendarState>()(
 
         // Find the item in items, unscheduledItems, or nextItems
         let item = state.items.find((i) => i.id === itemId);
-        let location: 'scheduled' | 'unscheduled' | 'next' = 'scheduled';
+        let location: 'scheduled' | 'backlog' | 'backlog' = 'scheduled';
         if (!item) {
           item = state.unscheduledItems.find((i) => i.id === itemId);
-          location = 'unscheduled';
+          location = 'backlog';
         }
         if (!item) {
           item = state.nextItems.find((i) => i.id === itemId);
-          location = 'next';
+          location = 'backlog';
         }
 
         // Only handle Trello, JIRA, and App items
@@ -467,7 +467,7 @@ export const useCalendarStore = create<CalendarState>()(
         // Optimistically update local state
         if (location === 'scheduled') {
           set((s) => ({ items: updateItemCompletion(s.items, isComplete) }));
-        } else if (location === 'unscheduled') {
+        } else if (location === 'backlog') {
           set((s) => ({ unscheduledItems: updateItemCompletion(s.unscheduledItems, isComplete) }));
         } else {
           set((s) => ({ nextItems: updateItemCompletion(s.nextItems, isComplete) }));
@@ -508,7 +508,7 @@ export const useCalendarStore = create<CalendarState>()(
           // Revert on error
           if (location === 'scheduled') {
             set((s) => ({ items: updateItemCompletion(s.items, !isComplete) }));
-          } else if (location === 'unscheduled') {
+          } else if (location === 'backlog') {
             set((s) => ({ unscheduledItems: updateItemCompletion(s.unscheduledItems, !isComplete) }));
           } else {
             set((s) => ({ nextItems: updateItemCompletion(s.nextItems, !isComplete) }));
@@ -521,14 +521,14 @@ export const useCalendarStore = create<CalendarState>()(
 
         // Find the item in items, unscheduledItems, or nextItems
         let item = state.items.find((i) => i.id === itemId);
-        let location: 'scheduled' | 'unscheduled' | 'next' = 'scheduled';
+        let location: 'scheduled' | 'backlog' | 'backlog' = 'scheduled';
         if (!item) {
           item = state.unscheduledItems.find((i) => i.id === itemId);
-          location = 'unscheduled';
+          location = 'backlog';
         }
         if (!item) {
           item = state.nextItems.find((i) => i.id === itemId);
-          location = 'next';
+          location = 'backlog';
         }
 
         if (!item || item.metadata.type !== 'slack') return;
@@ -536,7 +536,7 @@ export const useCalendarStore = create<CalendarState>()(
         // Optimistically remove the item (since completing removes the emoji)
         if (location === 'scheduled') {
           set((s) => ({ items: s.items.filter((i) => i.id !== itemId) }));
-        } else if (location === 'unscheduled') {
+        } else if (location === 'backlog') {
           set((s) => ({ unscheduledItems: s.unscheduledItems.filter((i) => i.id !== itemId) }));
         } else {
           set((s) => ({ nextItems: s.nextItems.filter((i) => i.id !== itemId) }));
@@ -564,7 +564,7 @@ export const useCalendarStore = create<CalendarState>()(
           // Revert on error - add item back
           if (location === 'scheduled') {
             set((s) => ({ items: [...s.items, item] }));
-          } else if (location === 'unscheduled') {
+          } else if (location === 'backlog') {
             set((s) => ({ unscheduledItems: [...s.unscheduledItems, item] }));
           } else {
             set((s) => ({ nextItems: [...s.nextItems, item] }));
@@ -577,14 +577,14 @@ export const useCalendarStore = create<CalendarState>()(
 
         // Find the item in items, unscheduledItems, or nextItems
         let item = state.items.find((i) => i.id === itemId);
-        let location: 'scheduled' | 'unscheduled' | 'next' = 'scheduled';
+        let location: 'scheduled' | 'backlog' | 'backlog' = 'scheduled';
         if (!item) {
           item = state.unscheduledItems.find((i) => i.id === itemId);
-          location = 'unscheduled';
+          location = 'backlog';
         }
         if (!item) {
           item = state.nextItems.find((i) => i.id === itemId);
-          location = 'next';
+          location = 'backlog';
         }
 
         if (!item || item.metadata.type !== 'jira') return;
@@ -625,7 +625,7 @@ export const useCalendarStore = create<CalendarState>()(
         // Optimistically update local state
         if (location === 'scheduled') {
           set((s) => ({ items: updateItemStatus(s.items, toStatus, newStatusCategory) }));
-        } else if (location === 'unscheduled') {
+        } else if (location === 'backlog') {
           set((s) => ({ unscheduledItems: updateItemStatus(s.unscheduledItems, toStatus, newStatusCategory) }));
         } else {
           set((s) => ({ nextItems: updateItemStatus(s.nextItems, toStatus, newStatusCategory) }));
@@ -655,7 +655,7 @@ export const useCalendarStore = create<CalendarState>()(
             const actualCategory = mapCategory(data.newStatusCategory || toCategory);
             if (location === 'scheduled') {
               set((s) => ({ items: updateItemStatus(s.items, data.newStatus, actualCategory) }));
-            } else if (location === 'unscheduled') {
+            } else if (location === 'backlog') {
               set((s) => ({ unscheduledItems: updateItemStatus(s.unscheduledItems, data.newStatus, actualCategory) }));
             } else {
               set((s) => ({ nextItems: updateItemStatus(s.nextItems, data.newStatus, actualCategory) }));
@@ -678,7 +678,7 @@ export const useCalendarStore = create<CalendarState>()(
 
           if (location === 'scheduled') {
             set((s) => ({ items: revertStatus(s.items) }));
-          } else if (location === 'unscheduled') {
+          } else if (location === 'backlog') {
             set((s) => ({ unscheduledItems: revertStatus(s.unscheduledItems) }));
           } else {
             set((s) => ({ nextItems: revertStatus(s.nextItems) }));
@@ -691,14 +691,14 @@ export const useCalendarStore = create<CalendarState>()(
 
         // Find the item in items, unscheduledItems, or nextItems
         let item = state.items.find((i) => i.id === itemId);
-        let location: 'scheduled' | 'unscheduled' | 'next' = 'scheduled';
+        let location: 'scheduled' | 'backlog' | 'backlog' = 'scheduled';
         if (!item) {
           item = state.unscheduledItems.find((i) => i.id === itemId);
-          location = 'unscheduled';
+          location = 'backlog';
         }
         if (!item) {
           item = state.nextItems.find((i) => i.id === itemId);
-          location = 'next';
+          location = 'backlog';
         }
 
         if (!item || item.metadata.type !== 'trello') return;
@@ -725,7 +725,7 @@ export const useCalendarStore = create<CalendarState>()(
         // Optimistically update local state
         if (location === 'scheduled') {
           set((s) => ({ items: updateItemList(s.items, listName) }));
-        } else if (location === 'unscheduled') {
+        } else if (location === 'backlog') {
           set((s) => ({ unscheduledItems: updateItemList(s.unscheduledItems, listName) }));
         } else {
           set((s) => ({ nextItems: updateItemList(s.nextItems, listName) }));
@@ -758,7 +758,7 @@ export const useCalendarStore = create<CalendarState>()(
           // Revert on error
           if (location === 'scheduled') {
             set((s) => ({ items: updateItemList(s.items, originalListName) }));
-          } else if (location === 'unscheduled') {
+          } else if (location === 'backlog') {
             set((s) => ({ unscheduledItems: updateItemList(s.unscheduledItems, originalListName) }));
           } else {
             set((s) => ({ nextItems: updateItemList(s.nextItems, originalListName) }));
