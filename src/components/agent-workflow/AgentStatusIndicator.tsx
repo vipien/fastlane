@@ -2,12 +2,12 @@
 
 import { motion } from 'framer-motion';
 
-export function AgentStatusIndicator({ status }: { status: 'idle' | 'working' | 'waiting' | 'offline' }) {
+export function AgentStatusIndicator({ status }: { status: 'idle' | 'busy' | 'offline' }) {
   if (status === 'offline') {
     return <div className="h-3 w-3 rounded-full bg-slate-500 opacity-60" />;
   }
 
-  if (status === 'working') {
+  if (status === 'busy') {
     return (
       <motion.div
         className="h-3 w-3 rounded-full bg-yellow-400"
@@ -17,16 +17,7 @@ export function AgentStatusIndicator({ status }: { status: 'idle' | 'working' | 
     );
   }
 
-  if (status === 'waiting') {
-    return (
-      <motion.div
-        className="h-3 w-3 rounded-full border border-orange-400"
-        animate={{ rotate: 360 }}
-        transition={{ repeat: Infinity, duration: 4, ease: 'linear' }}
-      />
-    );
-  }
-
+  // idle
   return (
     <motion.div
       className="h-3 w-3 rounded-full bg-emerald-400"

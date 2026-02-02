@@ -1,7 +1,55 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+export interface WorkflowTask {
+  id: string;
+  title: string;
+  description: string | null;
+  state: string;
+  agentId: string | null;
+  isComplete: boolean;
+  scheduledDate: string | null;
+  scheduledTime: string | null;
+  source: string;
+  startedAt: Date | null;
+  failedAt: Date | null;
+  lastError: string | null;
+  createdAt: Date | null;
+  boardId?: string;
+  boardName?: string;
+  columnId?: string;
+  columnName?: string;
+  position?: number;
+}
+
+export interface AgentInfo {
+  id: string;
+  name: string;
+  status: 'idle' | 'busy' | 'offline';
+  taskCount: number;
+}
+
+export interface LogEntry {
+  id: string;
+  type: 'task' | 'session' | 'system';
+  timestamp: string;
+  message: string;
+  taskId?: string;
+  taskTitle?: string;
+  agentId?: string;
+}
+
+export interface BacklogItem {
+  id: string;
+  title: string;
+  source: 'trello' | 'slack' | 'gcal' | 'native';
+  sourceId?: string;
+  color?: string;
+  url?: string;
+}
+
 interface AgentWorkflowState {
+  // UI state
   darkMode: boolean;
   toggleDarkMode: () => void;
   selectedAgentId: string | null;
@@ -10,11 +58,29 @@ interface AgentWorkflowState {
   setBacklogOpen: (open: boolean) => void;
   filter: 'today' | 'week' | 'all';
   setFilter: (filter: 'today' | 'week' | 'all') => void;
+
+  // Data
+  agents: AgentInfo[];
+  tasks: WorkflowTask[];
+  tasksByAgent: Record<string, WorkflowTask[]>;
+  logs: LogEntry[];
+  backlogItems: BacklogItem[];
+  isLoading: boolean;
+  error: string | null;
+
+  // Actions
+  fetchAgents: () => Promise<void>;
+  fetchTasks: () => Promise<void>;
+  fetchLogs: (agentId?: string) => Promise<void>;
+  fetchBacklog: () => Promise<void>;
+  assignTask: (taskId: string, agentId: string | null) => Promise<void>;
+  moveTaskToAgent: (taskId: string, fromAgentId: string | null, toAgentId: string | null) => void;
 }
 
 export const useAgentWorkflowStore = create<AgentWorkflowState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
+      // UI state
       darkMode: true,
       toggleDarkMode: () => set((s) => ({ darkMode: !s.darkMode })),
       selectedAgentId: null,
@@ -23,7 +89,134 @@ export const useAgentWorkflowStore = create<AgentWorkflowState>()(
       setBacklogOpen: (open) => set({ backlogOpen: open }),
       filter: 'today',
       setFilter: (filter) => set({ filter }),
+
+      // Data
+      agents: [],
+      tasks: [],
+      tasksByAgent: {},
+      logs: [],
+      backlogItems: [],
+      isLoading: false,
+      error: null,
+
+      // Actions
+      fetchAgents: async () => {
+        try {
+          set({ isLoading: true, error: null });
+          const res = await fetch('/api/agents/status');
+          if (!res.ok) throw new Error('Failed to fetch agents');
+          const data = await res.json();
+          set({ agents: data.agents || [], isLoading: false });
+        } catch (err) {
+          set({ error: (err as Error).message, isLoading: false });
+        }
+      },
+
+      fetchTasks: async () => {
+        try {
+          set({ isLoading: true, error: null });
+          const res = await fetch('/api/agent-workflow/tasks?includeUnassigned=true');
+          if (!res.ok) throw new Error('Failed to fetch tasks');
+          const data = await res.json();
+          set({ 
+            tasks: data.tasks || [], 
+            tasksByAgent: data.byAgent || {},
+            isLoading: false 
+          });
+        } catch (err) {
+          set({ error: (err as Error).message, isLoading: false });
+        }
+      },
+
+      fetchLogs: async (agentId?: string) => {
+        try {
+          const url = agentId 
+            ? `/api/agent-workflow/logs?agentId=${agentId}&limit=50`
+            : '/api/agent-workflow/logs?limit=50';
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('Failed to fetch logs');
+          const data = await res.json();
+          set({ logs: data.logs || [] });
+        } catch (err) {
+          console.error('Error fetching logs:', err);
+        }
+      },
+
+      fetchBacklog: async () => {
+        try {
+          // Fetch unassigned tasks as backlog items
+          const res = await fetch('/api/tasks?isComplete=false');
+          if (!res.ok) return;
+          const data = await res.json();
+          
+          const items: BacklogItem[] = (data.tasks || [])
+            .filter((t: WorkflowTask) => !t.agentId)
+            .map((t: WorkflowTask) => ({
+              id: t.id,
+              title: t.title,
+              source: (t.source as BacklogItem['source']) || 'native',
+            }));
+          
+          set({ backlogItems: items });
+        } catch (err) {
+          console.error('Error fetching backlog:', err);
+        }
+      },
+
+      assignTask: async (taskId: string, agentId: string | null) => {
+        try {
+          const res = await fetch('/api/agent-workflow/tasks', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ taskId, agentId }),
+          });
+          if (!res.ok) throw new Error('Failed to assign task');
+          
+          // Refresh data
+          await Promise.all([get().fetchTasks(), get().fetchAgents()]);
+        } catch (err) {
+          set({ error: (err as Error).message });
+        }
+      },
+
+      // Optimistic update for drag & drop
+      moveTaskToAgent: (taskId: string, fromAgentId: string | null, toAgentId: string | null) => {
+        set((state) => {
+          const newTasksByAgent = { ...state.tasksByAgent };
+          const fromKey = fromAgentId || '__unassigned__';
+          const toKey = toAgentId || '__unassigned__';
+
+          // Find and remove task from source
+          const fromTasks = [...(newTasksByAgent[fromKey] || [])];
+          const taskIndex = fromTasks.findIndex(t => t.id === taskId);
+          if (taskIndex === -1) return state;
+
+          const [task] = fromTasks.splice(taskIndex, 1);
+          newTasksByAgent[fromKey] = fromTasks;
+
+          // Add to target
+          const toTasks = [...(newTasksByAgent[toKey] || [])];
+          toTasks.push({ ...task, agentId: toAgentId });
+          newTasksByAgent[toKey] = toTasks;
+
+          // Update tasks array
+          const newTasks = state.tasks.map(t => 
+            t.id === taskId ? { ...t, agentId: toAgentId } : t
+          );
+
+          return { tasks: newTasks, tasksByAgent: newTasksByAgent };
+        });
+
+        // Persist to server
+        get().assignTask(taskId, toAgentId);
+      },
     }),
-    { name: 'agent-workflow-store' }
+    { 
+      name: 'agent-workflow-store',
+      partialize: (state) => ({
+        darkMode: state.darkMode,
+        filter: state.filter,
+      }),
+    }
   )
 );
