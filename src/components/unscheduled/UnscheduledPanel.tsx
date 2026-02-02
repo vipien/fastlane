@@ -21,9 +21,11 @@ import {
   Inbox,
   Bug,
   GripVertical,
-  ListTodo
+  ListTodo,
+  Plus
 } from 'lucide-react';
 import { CreateTaskDialog } from '@/components/tasks/CreateTaskDialog';
+import { ImportSourcesModal } from '@/components/unscheduled/ImportSourcesModal';
 import { cn } from '@/lib/utils';
 
 const MIN_PANEL_WIDTH = 200;
@@ -48,6 +50,9 @@ export function UnscheduledPanel() {
   const [selectedBoardId, setSelectedBoardId] = useState<string>('');
   const [selectedColumnId, setSelectedColumnId] = useState<string>('');
   const [isMoving, setIsMoving] = useState(false);
+
+  // Import from sources modal
+  const [importOpen, setImportOpen] = useState(false);
 
   // Load saved width from localStorage after hydration
   useEffect(() => {
@@ -134,7 +139,12 @@ export function UnscheduledPanel() {
   }, [isResizing, panelWidth]);
 
   // Get sorted unscheduled items
-  const sortedUnscheduledItems = useSortedUnscheduledItems();
+  const allUnscheduledItems = useSortedUnscheduledItems();
+
+  // Filter to only show native tasks (imported/created in Fastlane)
+  const sortedUnscheduledItems = useMemo(() => {
+    return allUnscheduledItems.filter((item) => item.sourceType === 'app');
+  }, [allUnscheduledItems]);
 
   // Group items by source instance
   const groupedItems = useMemo(() => {
@@ -147,6 +157,27 @@ export function UnscheduledPanel() {
   }, [sortedUnscheduledItems]);
 
   const totalItems = sortedUnscheduledItems.length;
+
+  // Import items from external sources
+  const handleImportItems = async (items: UnifiedCalendarItem[]) => {
+    for (const item of items) {
+      // Create native task from external source item
+      await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: item.title,
+          description: item.description || '',
+          state: 'unscheduled',
+          // Store reference to original source
+          source: item.sourceType,
+          sourceId: item.id,
+        }),
+      });
+    }
+    // Refresh to show new items
+    refreshSources();
+  };
 
   // Track mouse position during FullCalendar drag or Next panel drag to show visual feedback
   useEffect(() => {
@@ -324,21 +355,32 @@ export function UnscheduledPanel() {
       )}>
         {isOpen ? (
           <div className="flex items-center gap-2 px-2">
-            <Inbox className="h-4 w-4 text-blue-500" />
-            <span className="font-medium text-sm">Por agendar</span>
-            <Badge variant="secondary" className="text-xs bg-blue-500/10 text-blue-700">
+            <ListTodo className="h-4 w-4 text-blue-500" />
+            <span className="font-medium text-sm">Backlog</span>
+            <Badge variant="secondary" className="text-xs bg-blue-500/10 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400">
               {totalItems}
             </Badge>
           </div>
         ) : (
           <>
-            <Inbox className="h-4 w-4 text-blue-500" />
-            <Badge variant="secondary" className="text-xs bg-blue-500/10 text-blue-700">
+            <ListTodo className="h-4 w-4 text-blue-500" />
+            <Badge variant="secondary" className="text-xs bg-blue-500/10 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400">
               {totalItems}
             </Badge>
           </>
         )}
         <div className="flex items-center gap-1">
+          {isOpen && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setImportOpen(true)}
+              className="h-8 w-8 p-0"
+              title="Importar desde sources"
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -372,7 +414,7 @@ export function UnscheduledPanel() {
 
             {totalItems === 0 && !isDragOver ? (
               <p className="text-sm text-muted-foreground py-8 text-center">
-                No hay tareas por agendar
+                Backlog vacío. Importa tareas desde tus sources.
               </p>
             ) : (
               <>
@@ -513,6 +555,13 @@ export function UnscheduledPanel() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Import from sources modal */}
+      <ImportSourcesModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImport={handleImportItems}
+      />
     </div>
   );
 }
