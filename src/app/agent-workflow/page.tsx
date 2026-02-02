@@ -3,10 +3,10 @@
 import { useEffect } from 'react';
 import { DragDropContext, DropResult } from '@hello-pangea/dnd';
 import { Button } from '@/components/ui/button';
-import { LayoutList, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { AgentSwimlane } from '@/components/agent-workflow/AgentSwimlane';
 import { AgentPanel } from '@/components/agent-workflow/AgentPanel';
-import { BacklogDrawer } from '@/components/agent-workflow/BacklogDrawer';
+import { UnscheduledPanel } from '@/components/unscheduled/UnscheduledPanel';
 import { useAgentWorkflowStore } from '@/stores/agent-workflow-store';
 
 export default function AgentWorkflowPage() {
@@ -17,13 +17,10 @@ export default function AgentWorkflowPage() {
     setFilter,
     selectedAgentId,
     setSelectedAgentId,
-    backlogOpen,
-    setBacklogOpen,
     isLoading,
     fetchAgents,
     fetchTasks,
     fetchLogs,
-    fetchBacklog,
     moveTaskToAgent,
   } = useAgentWorkflowStore();
 
@@ -31,8 +28,7 @@ export default function AgentWorkflowPage() {
   useEffect(() => {
     fetchAgents();
     fetchTasks();
-    fetchBacklog();
-  }, [fetchAgents, fetchTasks, fetchBacklog]);
+  }, [fetchAgents, fetchTasks]);
 
   // Fetch logs when agent selected
   useEffect(() => {
@@ -48,7 +44,6 @@ export default function AgentWorkflowPage() {
     if (!destination) return;
     if (source.droppableId === destination.droppableId) return;
 
-    // Extract agent IDs from droppable IDs
     const fromAgentId = source.droppableId === '__unassigned__' ? null : source.droppableId;
     const toAgentId = destination.droppableId === '__unassigned__' ? null : destination.droppableId;
 
@@ -69,90 +64,83 @@ export default function AgentWorkflowPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-6 space-y-6">
-      {/* Header */}
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">Agent Workflow</h1>
-          <p className="text-sm text-slate-400">Swimlanes por agente • Arrastra tareas entre agentes</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="flex gap-1">
+    <div className="dark min-h-screen flex">
+      {/* Left panel - Por Agendar (reusing existing component) */}
+      <UnscheduledPanel />
+
+      {/* Main content */}
+      <div className="flex-1 bg-slate-950 text-slate-100 p-6 space-y-6 overflow-auto">
+        {/* Header */}
+        <header className="flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-semibold">Agent Workflow</h1>
+            <p className="text-sm text-slate-400">Swimlanes por agente • Arrastra tareas entre agentes</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="flex gap-1">
+              <Button 
+                variant={filter === 'today' ? 'default' : 'outline'} 
+                size="sm"
+                onClick={() => setFilter('today')}
+              >
+                Hoy
+              </Button>
+              <Button 
+                variant={filter === 'week' ? 'default' : 'outline'} 
+                size="sm"
+                onClick={() => setFilter('week')}
+              >
+                Semana
+              </Button>
+              <Button 
+                variant={filter === 'all' ? 'default' : 'outline'} 
+                size="sm"
+                onClick={() => setFilter('all')}
+              >
+                Todo
+              </Button>
+            </div>
             <Button 
-              variant={filter === 'today' ? 'default' : 'outline'} 
+              variant="ghost" 
               size="sm"
-              onClick={() => setFilter('today')}
+              onClick={handleRefresh}
+              disabled={isLoading}
             >
-              Hoy
-            </Button>
-            <Button 
-              variant={filter === 'week' ? 'default' : 'outline'} 
-              size="sm"
-              onClick={() => setFilter('week')}
-            >
-              Semana
-            </Button>
-            <Button 
-              variant={filter === 'all' ? 'default' : 'outline'} 
-              size="sm"
-              onClick={() => setFilter('all')}
-            >
-              Todo
+              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
             </Button>
           </div>
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={() => setBacklogOpen(!backlogOpen)}
-          >
-            <LayoutList className="h-4 w-4 mr-1" />
-            Backlog
-          </Button>
-          <Button 
-            variant="ghost" 
-            size="sm"
-            onClick={handleRefresh}
-            disabled={isLoading}
-          >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </Button>
-        </div>
-      </header>
+        </header>
 
-      {/* Swimlanes */}
-      <DragDropContext onDragEnd={handleDragEnd}>
-        <div className="space-y-4">
-          {agentList.map((agent) => {
-            const agentTasks = tasksByAgent[agent.id] || [];
-            return (
-              <AgentSwimlane
-                key={agent.id}
-                agent={agent}
-                tasks={agentTasks}
-                onAgentClick={() => setSelectedAgentId(agent.id === '__unassigned__' ? null : agent.id)}
-              />
-            );
-          })}
-        </div>
-      </DragDropContext>
+        {/* Swimlanes */}
+        <DragDropContext onDragEnd={handleDragEnd}>
+          <div className="space-y-4">
+            {agentList.map((agent) => {
+              const agentTasks = tasksByAgent[agent.id] || [];
+              return (
+                <AgentSwimlane
+                  key={agent.id}
+                  agent={agent}
+                  tasks={agentTasks}
+                  onAgentClick={() => setSelectedAgentId(agent.id === '__unassigned__' ? null : agent.id)}
+                />
+              );
+            })}
+          </div>
+        </DragDropContext>
 
-      {/* Empty state */}
-      {agents.length === 0 && !isLoading && (
-        <div className="text-center py-12 text-slate-400">
-          <p>No hay agentes configurados.</p>
-          <p className="text-sm mt-2">Configura agentes en OpenClaw para verlos aquí.</p>
-        </div>
-      )}
+        {/* Empty state */}
+        {agents.length === 0 && !isLoading && (
+          <div className="text-center py-12 text-slate-400">
+            <p>No hay agentes configurados.</p>
+            <p className="text-sm mt-2">Configura agentes en OpenClaw para verlos aquí.</p>
+          </div>
+        )}
+      </div>
 
-      {/* Side panels */}
+      {/* Right panel - Agent details */}
       <AgentPanel 
         agentId={selectedAgentId} 
         onClose={() => setSelectedAgentId(null)} 
-      />
-      
-      <BacklogDrawer 
-        open={backlogOpen} 
-        onClose={() => setBacklogOpen(false)} 
       />
     </div>
   );
