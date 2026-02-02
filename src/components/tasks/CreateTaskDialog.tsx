@@ -32,7 +32,7 @@ import { AppMetadata, UnifiedCalendarItem } from '@/types';
 import { RecurrencePicker } from './RecurrencePicker';
 import { RecurrencePreset } from '@/lib/rrule-utils';
 
-type TaskState = 'unscheduled' | 'next' | 'scheduled';
+type TaskState = 'unscheduled' | 'scheduled';
 
 interface TaskLogEntry {
   id: string;
@@ -124,9 +124,7 @@ export function CreateTaskDialog({
       // Determine state from metadata
       if (editTask.metadata?.type === 'app') {
         const appState = (editTask.metadata as { state?: string }).state;
-        if (appState === 'next') {
-          setState('next');
-        } else if (appState === 'scheduled') {
+        if (appState === 'scheduled') {
           setState('scheduled');
           // Parse scheduled date/time
           const schedDate = (editTask.metadata as { scheduledDate?: string }).scheduledDate;
@@ -333,21 +331,15 @@ export function CreateTaskDialog({
   const stateOptions: Array<{ value: TaskState; label: string; icon: React.ReactNode; description: string }> = [
     {
       value: 'unscheduled',
-      label: 'Por agendar',
+      label: 'Tarea',
       icon: <Inbox className="h-4 w-4" />,
-      description: 'En la bandeja de entrada',
-    },
-    {
-      value: 'next',
-      label: 'Next',
-      icon: <ListOrdered className="h-4 w-4" />,
-      description: 'Priorizado para hacer pronto',
+      description: 'Va al Backlog',
     },
     {
       value: 'scheduled',
-      label: 'Agendar',
+      label: 'Evento',
       icon: <CalendarDays className="h-4 w-4" />,
-      description: 'Con fecha específica',
+      description: 'Con fecha/hora',
     },
   ];
 
@@ -396,7 +388,7 @@ export function CreateTaskDialog({
           {/* State Selection */}
           <div className="space-y-2">
             <Label>Estado</Label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {stateOptions.map((option) => (
                 <button
                   key={option.value}
@@ -644,7 +636,7 @@ export function CreateTaskDialog({
             {/* State Selection */}
             <div className="space-y-2">
               <Label>Estado</Label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {stateOptions.map((option) => (
                   <button
                     key={option.value}
