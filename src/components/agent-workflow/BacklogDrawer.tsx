@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Draggable, Droppable } from '@hello-pangea/dnd';
 import { GripHorizontal, X, RefreshCw, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -97,7 +96,7 @@ export function BacklogDrawer({ open, onClose }: BacklogDrawerProps) {
           <div className="flex items-center justify-between px-4 pb-2">
             <div>
               <h2 className="font-semibold">Backlog</h2>
-              <p className="text-xs text-slate-400">Arrastra items a un swimlane para asignarlos</p>
+              <p className="text-xs text-slate-400">Tareas sin asignar y fuentes externas</p>
             </div>
             <div className="flex items-center gap-2">
               <Button 
@@ -131,39 +130,22 @@ export function BacklogDrawer({ open, onClose }: BacklogDrawerProps) {
             {/* Native tasks */}
             <TabsContent value="native" className="mt-2">
               <ScrollArea className="h-40">
-                <Droppable droppableId="__backlog__" direction="horizontal">
-                  {(provided) => (
-                    <div 
-                      ref={provided.innerRef}
-                      {...provided.droppableProps}
-                      className="flex gap-2 pb-2"
-                    >
-                      {nativeItems.length === 0 ? (
-                        <div className="text-sm text-slate-500 py-4">
-                          No hay tareas sin asignar
-                        </div>
-                      ) : (
-                        nativeItems.map((item, index) => (
-                          <Draggable key={item.id} draggableId={item.id} index={index}>
-                            {(provided, snapshot) => (
-                              <div
-                                ref={provided.innerRef}
-                                {...provided.draggableProps}
-                                {...provided.dragHandleProps}
-                                className={`min-w-[180px] p-2 bg-slate-800 rounded border border-slate-700 text-sm cursor-grab ${
-                                  snapshot.isDragging ? 'shadow-lg ring-2 ring-blue-500/50' : ''
-                                }`}
-                              >
-                                <div className="truncate">{item.title}</div>
-                              </div>
-                            )}
-                          </Draggable>
-                        ))
-                      )}
-                      {provided.placeholder}
+                <div className="flex gap-2 pb-2">
+                  {nativeItems.length === 0 ? (
+                    <div className="text-sm text-slate-500 py-4">
+                      No hay tareas sin asignar
                     </div>
+                  ) : (
+                    nativeItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="min-w-[180px] p-2 bg-slate-800 rounded border border-slate-700 text-sm hover:border-slate-600 transition-colors"
+                      >
+                        <div className="truncate">{item.title}</div>
+                      </div>
+                    ))
                   )}
-                </Droppable>
+                </div>
               </ScrollArea>
             </TabsContent>
 
