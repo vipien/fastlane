@@ -3,6 +3,7 @@ import { db } from '@/db';
 import { tasks as tasksTable, taskLogs } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
+import { withDerivedState } from '@/lib/task-state';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,20 +15,21 @@ export async function GET(
   try {
     const { id } = await params;
 
-    const [task] = await db
+    const [rawTask] = await db
       .select()
       .from(tasksTable)
       .where(eq(tasksTable.id, id))
       .limit(1);
 
-    if (!task) {
+    if (!rawTask) {
       return NextResponse.json(
         { error: 'Task not found' },
         { status: 404 }
       );
     }
 
-    return NextResponse.json({ task });
+    // Return task with derived state
+    return NextResponse.json({ task: withDerivedState(rawTask) });
   } catch (error) {
     console.error('Error fetching task:', error);
     return NextResponse.json(
@@ -46,7 +48,8 @@ export async function PATCH(
     const { id } = await params;
     const body = await request.json();
 
-    const { agentId, isComplete, lastError, failedAt } = body;
+    // Note: 'state' is ignored - it's derived dynamically from real fields
+    const { agentId, isComplete, lastError, failedAt, inProgress } = body;
 
     const [existing] = await db
       .select()
@@ -166,16 +169,48 @@ export async function PATCH(
       });
     }
 
+    // --- inProgress
+    if (inProgress !== undefined) {
+      if (typeof inProgress !== 'boolean') {
+        return NextResponse.json({ error: 'inProgress must be boolean' }, { status: 400 });
+      }
+      updates.inProgress = inProgress;
+
+      // Log when starting/stopping work
+      if (inProgress && !existing.inProgress) {
+        await db.insert(taskLogs).values({
+          id: nanoid(12),
+          taskId: id,
+          type: 'comment',
+          agent: existing.agentId ? JSON.stringify({ id: existing.agentId, name: existing.agentId, sessionKey: `agent:${existing.agentId}:main` }) : null,
+          at: now,
+          message: 'Started working on task',
+          payload: '{}',
+        });
+      } else if (!inProgress && existing.inProgress) {
+        await db.insert(taskLogs).values({
+          id: nanoid(12),
+          taskId: id,
+          type: 'comment',
+          agent: existing.agentId ? JSON.stringify({ id: existing.agentId, name: existing.agentId, sessionKey: `agent:${existing.agentId}:main` }) : null,
+          at: now,
+          message: 'Paused work on task',
+          payload: '{}',
+        });
+      }
+    }
+
     // Apply update
     await db.update(tasksTable).set(updates).where(eq(tasksTable.id, id));
 
-    const [updatedTask] = await db
+    const [rawTask] = await db
       .select()
       .from(tasksTable)
       .where(eq(tasksTable.id, id))
       .limit(1);
 
-    return NextResponse.json({ task: updatedTask });
+    // Return task with derived state
+    return NextResponse.json({ task: withDerivedState(rawTask) });
   } catch (error) {
     console.error('Error patching task:', error);
     return NextResponse.json({ error: 'Failed to patch task' }, { status: 500 });
@@ -190,7 +225,8 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { title, description, state, scheduledDate, scheduledTime, rrule, isComplete } = body;
+    // Note: 'state' is ignored - it's derived dynamically from real fields
+    const { title, description, taskType, scheduledDate, scheduledTime, rrule, isComplete, agentId } = body;
 
     // Check if task exists
     const [existing] = await db
@@ -225,18 +261,12 @@ export async function PUT(
       updates.description = description?.trim() || null;
     }
 
-    if (state !== undefined) {
-      const validStates = ['backlog', 'next', 'scheduled'];
-      if (!validStates.includes(state)) {
-        return NextResponse.json(
-          { error: `Invalid state. Must be one of: ${validStates.join(', ')}` },
-          { status: 400 }
-        );
-      }
-      updates.state = state;
+    if (taskType !== undefined) {
+      const normalizedType = taskType === 'event' ? 'event' : 'task';
+      updates.taskType = normalizedType;
 
-      // Clear scheduling fields when moving to non-scheduled state
-      if (state !== 'scheduled') {
+      if (normalizedType === 'task') {
+        // Tasks never have scheduling
         updates.scheduledDate = null;
         updates.scheduledTime = null;
         updates.rrule = null;
@@ -257,6 +287,41 @@ export async function PUT(
       updates.isRecurring = rrule ? true : false;
     }
 
+    let normalizedAgentId: string | null | undefined = undefined;
+    if (agentId !== undefined) {
+      normalizedAgentId = agentId ? String(agentId).trim() : null;
+      updates.agentId = normalizedAgentId;
+    }
+
+    // If task type is event, require scheduledDate
+    const finalTaskType = (updates.taskType as string | undefined) || existing.taskType || 'task';
+    if (finalTaskType === 'event') {
+      const nextScheduledDate = (updates.scheduledDate as string | null | undefined) ?? existing.scheduledDate;
+      if (!nextScheduledDate) {
+        return NextResponse.json(
+          { error: 'scheduledDate is required for event tasks' },
+          { status: 400 }
+        );
+      }
+      updates.orderIndex = null;
+    }
+
+    if (finalTaskType === 'task') {
+
+      if (agentId !== undefined) {
+        if (normalizedAgentId) {
+          const existingOrders = await db
+            .select({ orderIndex: tasksTable.orderIndex })
+            .from(tasksTable)
+            .where(eq(tasksTable.agentId, normalizedAgentId));
+          const maxOrder = existingOrders.reduce((max, t) => Math.max(max, t.orderIndex ?? -1), -1);
+          updates.orderIndex = maxOrder + 1;
+        } else {
+          updates.orderIndex = null;
+        }
+      }
+    }
+
     if (isComplete !== undefined) {
       updates.isComplete = isComplete;
       updates.completedAt = isComplete ? new Date() : null;
@@ -268,14 +333,14 @@ export async function PUT(
       .set(updates)
       .where(eq(tasksTable.id, id));
 
-    // Fetch and return updated task
-    const [updatedTask] = await db
+    // Fetch and return updated task with derived state
+    const [rawTask] = await db
       .select()
       .from(tasksTable)
       .where(eq(tasksTable.id, id))
       .limit(1);
 
-    return NextResponse.json({ task: updatedTask });
+    return NextResponse.json({ task: withDerivedState(rawTask) });
   } catch (error) {
     console.error('Error updating task:', error);
     return NextResponse.json(

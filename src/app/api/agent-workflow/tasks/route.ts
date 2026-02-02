@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { tasks as tasksTable } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, asc } from 'drizzle-orm';
+import { deriveState } from '@/lib/task-state';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,8 +11,11 @@ export interface WorkflowTask {
   title: string;
   description: string | null;
   state: string;
+  taskType: 'task' | 'event';
   agentId: string | null;
+  orderIndex: number | null;
   isComplete: boolean;
+  inProgress: boolean;
   scheduledDate: string | null;
   scheduledTime: string | null;
   source: string;
@@ -37,16 +41,23 @@ export async function GET(request: NextRequest) {
     }
 
     // Get all tasks
-    const tasks = await db.select().from(tasksTable).where(and(...conditions));
+    const allTasks = await db
+      .select()
+      .from(tasksTable)
+      .where(and(...conditions))
+      .orderBy(asc(tasksTable.orderIndex), asc(tasksTable.createdAt));
 
-    // Map to WorkflowTask
-    const workflowTasks: WorkflowTask[] = tasks.map((task) => ({
+    // Map to WorkflowTask with derived state
+    const workflowTasks: WorkflowTask[] = allTasks.map((task) => ({
       id: task.id,
       title: task.title,
       description: task.description,
-      state: task.state,
+      state: deriveState(task), // Derived from real fields
+      taskType: task.taskType as 'task' | 'event',
       agentId: task.agentId,
+      orderIndex: task.orderIndex ?? null,
       isComplete: task.isComplete ?? false,
+      inProgress: task.inProgress ?? false,
       scheduledDate: task.scheduledDate,
       scheduledTime: task.scheduledTime,
       source: task.source,
@@ -84,18 +95,57 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'taskId is required' }, { status: 400 });
     }
 
-    // Update task's agentId
+    const normalizedAgentId = typeof agentId === 'string' && agentId.trim() ? agentId.trim() : null;
+
+    let nextOrderIndex: number | null = null;
+    if (normalizedAgentId) {
+      const existing = await db
+        .select({ orderIndex: tasksTable.orderIndex })
+        .from(tasksTable)
+        .where(eq(tasksTable.agentId, normalizedAgentId));
+      const maxOrder = existing.reduce((max, t) => Math.max(max, t.orderIndex ?? -1), -1);
+      nextOrderIndex = maxOrder + 1;
+    }
+
+    // Update task's agentId + order
     await db
       .update(tasksTable)
       .set({ 
-        agentId: agentId || null,
+        agentId: normalizedAgentId,
+        orderIndex: normalizedAgentId ? nextOrderIndex : null,
         updatedAt: new Date(),
       })
       .where(eq(tasksTable.id, taskId));
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, orderIndex: nextOrderIndex });
   } catch (error) {
     console.error('Error assigning task:', error);
     return NextResponse.json({ error: 'Failed to assign task' }, { status: 500 });
+  }
+}
+
+// PUT /api/agent-workflow/tasks - Reorder tasks for agent
+export async function PUT(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { agentId, orderedTaskIds } = body as { agentId?: string; orderedTaskIds?: string[] };
+
+    if (!agentId || !Array.isArray(orderedTaskIds)) {
+      return NextResponse.json({ error: 'agentId and orderedTaskIds are required' }, { status: 400 });
+    }
+
+    const now = new Date();
+    for (let i = 0; i < orderedTaskIds.length; i += 1) {
+      const taskId = orderedTaskIds[i];
+      await db
+        .update(tasksTable)
+        .set({ orderIndex: i, updatedAt: now })
+        .where(and(eq(tasksTable.id, taskId), eq(tasksTable.agentId, agentId)));
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Error reordering tasks:', error);
+    return NextResponse.json({ error: 'Failed to reorder tasks' }, { status: 500 });
   }
 }

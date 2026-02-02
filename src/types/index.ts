@@ -119,7 +119,8 @@ export interface JiraMetadata {
 
 export interface AppMetadata {
   type: 'app';
-  state?: 'backlog' | 'scheduled' | 'completed';
+  state?: 'backlog' | 'assigned' | 'in_progress' | 'scheduled' | 'completed' | 'failed';
+  taskType?: 'task' | 'event';
   scheduledDate?: string;
   scheduledTime?: string;
   isComplete: boolean;

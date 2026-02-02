@@ -19,6 +19,7 @@ import { sourceConfigs, tasks as tasksTable, recurringTaskExceptions } from '@/d
 import { decrypt } from '@/lib/encryption';
 import { eq, asc } from 'drizzle-orm';
 import { generateOccurrences } from '@/lib/rrule-utils';
+import { deriveState, type TaskState } from '@/lib/task-state';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +31,11 @@ function taskToCalendarItem(
   occurrenceDate?: string
 ): UnifiedCalendarItem {
   const dateToUse = occurrenceDate || task.scheduledDate;
-  const start = task.state === 'scheduled' && dateToUse
+  // Derive state from real fields instead of using stored state
+  const derivedState = deriveState(task);
+  const isScheduled = derivedState === 'scheduled';
+  
+  const start = isScheduled && dateToUse
     ? task.scheduledTime
       ? `${dateToUse}T${task.scheduledTime}`
       : dateToUse
@@ -45,12 +50,13 @@ function taskToCalendarItem(
     title: task.title,
     description: task.description || undefined,
     start,
-    isAllDay: task.state !== 'scheduled' || !task.scheduledTime,
+    isAllDay: !isScheduled || !task.scheduledTime,
     color: DEFAULT_SOURCE_COLORS.app,
     sourceUrl: '',
     metadata: {
       type: 'app',
-      state: task.state as 'backlog' | 'scheduled' | 'completed',
+      state: derivedState as 'backlog' | 'scheduled' | 'completed',
+      taskType: task.taskType as 'task' | 'event',
       scheduledDate: dateToUse || undefined,
       scheduledTime: task.scheduledTime || undefined,
       isComplete: task.isComplete ?? false,
@@ -146,17 +152,23 @@ export async function GET(request: NextRequest) {
   for (const task of allTasks) {
     if (task.isComplete) continue;
 
-    if (task.state === 'scheduled') {
-      if (task.isRecurring && task.rrule) {
-        const occurrences = await expandRecurringTask(task, rangeStart, rangeEnd);
-        scheduledItems.push(...occurrences);
+    // Only events show in calendar
+    if (task.taskType === 'event') {
+      if (task.agentId && task.scheduledDate) {
+        if (task.isRecurring && task.rrule) {
+          const occurrences = await expandRecurringTask(task, rangeStart, rangeEnd);
+          scheduledItems.push(...occurrences);
+        } else {
+          scheduledItems.push(taskToCalendarItem(task));
+        }
       } else {
-        scheduledItems.push(taskToCalendarItem(task));
+        // Event without agent stays in backlog (unscheduled list)
+        unscheduledItems.push(taskToCalendarItem(task));
       }
-    } else {
-      // backlog tasks go to unscheduled
-      unscheduledItems.push(taskToCalendarItem(task));
+      continue;
     }
+
+    // Tasks (no date) never show in calendar
   }
 
   // Fetch from external sources
