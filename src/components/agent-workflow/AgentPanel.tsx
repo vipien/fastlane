@@ -34,17 +34,17 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
           animate={{ x: 0 }}
           exit={{ x: '100%' }}
           transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-          className="fixed right-0 top-0 h-full w-96 bg-slate-900 border-l border-slate-700 z-50 shadow-xl"
+          className="fixed right-0 top-0 h-full w-96 bg-card border-l z-50 shadow-xl"
         >
           {/* Header */}
-          <div className="flex items-center justify-between p-4 border-b border-slate-700">
+          <div className="flex items-center justify-between p-4 border-b">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-lg font-medium">
+              <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-lg font-medium text-white">
                 {agent?.name.charAt(0).toUpperCase() || <User className="h-5 w-5" />}
               </div>
               <div>
                 <h2 className="font-semibold">{agent?.name || agentId}</h2>
-                <div className="text-xs text-slate-400">
+                <div className="text-xs text-muted-foreground">
                   {agent?.status === 'busy' && '🟡 Trabajando'}
                   {agent?.status === 'idle' && '🟢 Disponible'}
                   {agent?.status === 'offline' && '⚫ Offline'}
@@ -58,7 +58,7 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
 
           {/* Tabs */}
           <Tabs defaultValue="logs" className="flex-1 flex flex-col">
-            <TabsList className="mx-4 mt-4 bg-slate-800">
+            <TabsList className="mx-4 mt-4">
               <TabsTrigger value="logs">Logs</TabsTrigger>
               <TabsTrigger value="tasks">Tareas ({agentTasks.length})</TabsTrigger>
               <TabsTrigger value="actions">Acciones</TabsTrigger>
@@ -67,7 +67,7 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
             {/* Logs tab */}
             <TabsContent value="logs" className="flex-1 px-4 pb-4">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs text-slate-400">Actividad reciente</span>
+                <span className="text-xs text-muted-foreground">Actividad reciente</span>
                 <Button 
                   variant="ghost" 
                   size="sm" 
@@ -79,7 +79,7 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
               </div>
               <ScrollArea className="h-[calc(100vh-220px)]">
                 {logs.length === 0 ? (
-                  <div className="text-sm text-slate-500 text-center py-8">
+                  <div className="text-sm text-muted-foreground text-center py-8">
                     No hay logs recientes
                   </div>
                 ) : (
@@ -87,17 +87,15 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
                     {logs.map((log) => (
                       <div 
                         key={log.id} 
-                        className={`text-xs p-2 rounded ${
-                          log.type === 'session' ? 'bg-slate-800' : 'bg-slate-800/50'
-                        }`}
+                        className="text-xs p-2 rounded bg-muted/50"
                       >
-                        <div className="text-slate-500 text-[10px] mb-1">
+                        <div className="text-muted-foreground text-[10px] mb-1">
                           {new Date(log.timestamp).toLocaleTimeString('es-ES')}
                           {log.taskTitle && (
-                            <span className="ml-2 text-slate-400">• {log.taskTitle}</span>
+                            <span className="ml-2">• {log.taskTitle}</span>
                           )}
                         </div>
-                        <div className="text-slate-300 whitespace-pre-wrap break-words">
+                        <div className="whitespace-pre-wrap break-words">
                           {log.message}
                         </div>
                       </div>
@@ -111,7 +109,7 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
             <TabsContent value="tasks" className="flex-1 px-4 pb-4">
               <ScrollArea className="h-[calc(100vh-220px)]">
                 {agentTasks.length === 0 ? (
-                  <div className="text-sm text-slate-500 text-center py-8">
+                  <div className="text-sm text-muted-foreground text-center py-8">
                     Sin tareas asignadas
                   </div>
                 ) : (
@@ -119,22 +117,22 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
                     {agentTasks.map((task) => (
                       <div 
                         key={task.id}
-                        className="p-3 rounded-md bg-slate-800 border border-slate-700"
+                        className="p-3 rounded-md bg-muted/50 border"
                       >
                         <div className="font-medium text-sm">{task.title}</div>
                         {task.description && (
-                          <div className="text-xs text-slate-400 mt-1 line-clamp-2">
+                          <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
                             {task.description}
                           </div>
                         )}
                         <div className="flex items-center gap-2 mt-2">
                           {task.boardName && (
-                            <span className="text-xs px-1.5 py-0.5 rounded bg-slate-700">
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-muted">
                               {task.boardName}
                             </span>
                           )}
                           {task.columnName && (
-                            <span className="text-xs px-1.5 py-0.5 rounded bg-blue-900/50 text-blue-300">
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-primary/20 text-primary">
                               {task.columnName}
                             </span>
                           )}
@@ -149,7 +147,7 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
             {/* Actions tab */}
             <TabsContent value="actions" className="flex-1 px-4 pb-4">
               <div className="space-y-3">
-                <p className="text-xs text-slate-400 mb-4">
+                <p className="text-xs text-muted-foreground mb-4">
                   Envía comandos o instrucciones al agente.
                 </p>
                 <Button 
@@ -159,23 +157,23 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
                 >
                   <Send className="h-4 w-4 mr-2" />
                   Enviar mensaje
-                  <span className="ml-auto text-xs text-slate-500">Próximamente</span>
+                  <span className="ml-auto text-xs text-muted-foreground">Próximamente</span>
                 </Button>
                 <Button 
                   variant="outline" 
-                  className="w-full justify-start text-yellow-400 border-yellow-400/30 hover:bg-yellow-400/10"
+                  className="w-full justify-start text-yellow-500 border-yellow-500/30 hover:bg-yellow-500/10"
                   disabled
                 >
                   Pausar agente
-                  <span className="ml-auto text-xs text-slate-500">Próximamente</span>
+                  <span className="ml-auto text-xs text-muted-foreground">Próximamente</span>
                 </Button>
                 <Button 
                   variant="outline" 
-                  className="w-full justify-start text-red-400 border-red-400/30 hover:bg-red-400/10"
+                  className="w-full justify-start text-destructive border-destructive/30 hover:bg-destructive/10"
                   disabled
                 >
                   Reiniciar sesión
-                  <span className="ml-auto text-xs text-slate-500">Próximamente</span>
+                  <span className="ml-auto text-xs text-muted-foreground">Próximamente</span>
                 </Button>
               </div>
             </TabsContent>

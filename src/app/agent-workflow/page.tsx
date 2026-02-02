@@ -64,84 +64,86 @@ export default function AgentWorkflowPage() {
   ];
 
   return (
-    <div className="dark min-h-screen flex">
-      {/* Left panel - Por Agendar (reusing existing component) */}
-      <UnscheduledPanel />
+    <div className="dark">
+      <div className="min-h-screen flex bg-background text-foreground">
+        {/* Left panel - Por Agendar (reusing existing component) */}
+        <UnscheduledPanel />
 
-      {/* Main content */}
-      <div className="flex-1 bg-slate-950 text-slate-100 p-6 space-y-6 overflow-auto">
-        {/* Header */}
-        <header className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-semibold">Agent Workflow</h1>
-            <p className="text-sm text-slate-400">Swimlanes por agente • Arrastra tareas entre agentes</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="flex gap-1">
+        {/* Main content */}
+        <div className="flex-1 p-6 space-y-6 overflow-auto">
+          {/* Header */}
+          <header className="flex items-center justify-between">
+            <div>
+              <h1 className="text-xl font-semibold">Agent Workflow</h1>
+              <p className="text-sm text-muted-foreground">Swimlanes por agente • Arrastra tareas entre agentes</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex gap-1">
+                <Button 
+                  variant={filter === 'today' ? 'default' : 'outline'} 
+                  size="sm"
+                  onClick={() => setFilter('today')}
+                >
+                  Hoy
+                </Button>
+                <Button 
+                  variant={filter === 'week' ? 'default' : 'outline'} 
+                  size="sm"
+                  onClick={() => setFilter('week')}
+                >
+                  Semana
+                </Button>
+                <Button 
+                  variant={filter === 'all' ? 'default' : 'outline'} 
+                  size="sm"
+                  onClick={() => setFilter('all')}
+                >
+                  Todo
+                </Button>
+              </div>
               <Button 
-                variant={filter === 'today' ? 'default' : 'outline'} 
+                variant="ghost" 
                 size="sm"
-                onClick={() => setFilter('today')}
+                onClick={handleRefresh}
+                disabled={isLoading}
               >
-                Hoy
-              </Button>
-              <Button 
-                variant={filter === 'week' ? 'default' : 'outline'} 
-                size="sm"
-                onClick={() => setFilter('week')}
-              >
-                Semana
-              </Button>
-              <Button 
-                variant={filter === 'all' ? 'default' : 'outline'} 
-                size="sm"
-                onClick={() => setFilter('all')}
-              >
-                Todo
+                <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
               </Button>
             </div>
-            <Button 
-              variant="ghost" 
-              size="sm"
-              onClick={handleRefresh}
-              disabled={isLoading}
-            >
-              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-            </Button>
-          </div>
-        </header>
+          </header>
 
-        {/* Swimlanes */}
-        <DragDropContext onDragEnd={handleDragEnd}>
-          <div className="space-y-4">
-            {agentList.map((agent) => {
-              const agentTasks = tasksByAgent[agent.id] || [];
-              return (
-                <AgentSwimlane
-                  key={agent.id}
-                  agent={agent}
-                  tasks={agentTasks}
-                  onAgentClick={() => setSelectedAgentId(agent.id === '__unassigned__' ? null : agent.id)}
-                />
-              );
-            })}
-          </div>
-        </DragDropContext>
+          {/* Swimlanes - Grid responsive: 3 cols on xl, 2 on lg, 1 on smaller */}
+          <DragDropContext onDragEnd={handleDragEnd}>
+            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+              {agentList.map((agent) => {
+                const agentTasks = tasksByAgent[agent.id] || [];
+                return (
+                  <AgentSwimlane
+                    key={agent.id}
+                    agent={agent}
+                    tasks={agentTasks}
+                    onAgentClick={() => setSelectedAgentId(agent.id === '__unassigned__' ? null : agent.id)}
+                  />
+                );
+              })}
+            </div>
+          </DragDropContext>
 
-        {/* Empty state */}
-        {agents.length === 0 && !isLoading && (
-          <div className="text-center py-12 text-slate-400">
-            <p>No hay agentes configurados.</p>
-            <p className="text-sm mt-2">Configura agentes en OpenClaw para verlos aquí.</p>
-          </div>
-        )}
+          {/* Empty state */}
+          {agents.length === 0 && !isLoading && (
+            <div className="text-center py-12 text-muted-foreground">
+              <p>No hay agentes configurados.</p>
+              <p className="text-sm mt-2">Configura agentes en OpenClaw para verlos aquí.</p>
+            </div>
+          )}
+        </div>
+
+        {/* Right panel - Agent details */}
+        <AgentPanel 
+          agentId={selectedAgentId} 
+          onClose={() => setSelectedAgentId(null)} 
+        />
       </div>
-
-      {/* Right panel - Agent details */}
-      <AgentPanel 
-        agentId={selectedAgentId} 
-        onClose={() => setSelectedAgentId(null)} 
-      />
     </div>
   );
 }
