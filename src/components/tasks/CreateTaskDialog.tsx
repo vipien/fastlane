@@ -24,7 +24,14 @@ import { Label } from '@/components/ui/label';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Loader2, CalendarIcon, Clock, Inbox, ListOrdered, CalendarDays, User, Bot, Send } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Loader2, CalendarIcon, Clock, Inbox, CalendarDays, User, Bot, Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -32,7 +39,7 @@ import { AppMetadata, UnifiedCalendarItem } from '@/types';
 import { RecurrencePicker } from './RecurrencePicker';
 import { RecurrencePreset } from '@/lib/rrule-utils';
 
-type TaskState = 'backlog' | 'scheduled';
+type TaskType = 'task' | 'event';
 
 interface TaskLogEntry {
   id: string;
@@ -97,10 +104,12 @@ export function CreateTaskDialog({
 }: CreateTaskDialogProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [state, setState] = useState<TaskState>('backlog');
+  const [taskType, setTaskType] = useState<'task' | 'event'>('task');
   const [scheduledDate, setScheduledDate] = useState<Date | undefined>();
   const [scheduledTime, setScheduledTime] = useState('');
   const [rrule, setRrule] = useState<string | null>(null);
+  const [agentId, setAgentId] = useState<string>('');
+  const [agentOptions, setAgentOptions] = useState<Array<{ id: string; label: string }>>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -113,6 +122,29 @@ export function CreateTaskDialog({
   const [isSendingLog, setIsSendingLog] = useState(false);
 
   const isEditMode = !!editTask;
+  const canChangeType = !isEditMode || !((editTask?.metadata as AppMetadata | undefined)?.agentId);
+
+  // Fetch agents when dialog opens
+  useEffect(() => {
+    if (!open) return;
+
+    const loadAgents = async () => {
+      try {
+        const res = await fetch('/api/agents', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const agents = Array.isArray(data) ? data : [];
+        setAgentOptions([
+          { id: 'unassigned', label: 'Sin asignar' },
+          ...agents.map((a: { id: string; name: string }) => ({ id: a.id, label: a.name })),
+        ]);
+      } catch (err) {
+        console.error('Error fetching agents:', err);
+      }
+    };
+
+    loadAgents();
+  }, [open]);
 
   // Populate form when editing
   useEffect(() => {
@@ -121,15 +153,18 @@ export function CreateTaskDialog({
       setDescription(
         typeof editTask.description === 'string' ? editTask.description : ''
       );
-      // Determine state from metadata
+      // Determine type from metadata
       if (editTask.metadata?.type === 'app') {
-        const appState = (editTask.metadata as { state?: string }).state;
-        if (appState === 'scheduled') {
-          setState('scheduled');
+        const meta = editTask.metadata as AppMetadata;
+        const nextType = meta.taskType || (meta.scheduledDate ? 'event' : 'task');
+        setTaskType(nextType);
+        setAgentId(meta.agentId || '');
+
+        if (nextType === 'event') {
           // Parse scheduled date/time
-          const schedDate = (editTask.metadata as { scheduledDate?: string }).scheduledDate;
-          const schedTime = (editTask.metadata as { scheduledTime?: string }).scheduledTime;
-          const taskRrule = (editTask.metadata as { rrule?: string }).rrule;
+          const schedDate = meta.scheduledDate;
+          const schedTime = meta.scheduledTime;
+          const taskRrule = meta.rrule;
           if (schedDate) {
             setScheduledDate(parseISO(schedDate));
           }
@@ -139,8 +174,6 @@ export function CreateTaskDialog({
           if (taskRrule) {
             setRrule(taskRrule);
           }
-        } else {
-          setState('backlog');
         }
       }
     }
@@ -149,7 +182,7 @@ export function CreateTaskDialog({
   // Pre-fill form when clicking on calendar (not edit mode)
   useEffect(() => {
     if (open && !editTask && initialDate) {
-      setState('scheduled');
+      setTaskType('event');
       setScheduledDate(initialDate);
       if (initialTime) {
         setScheduledTime(initialTime);
@@ -168,7 +201,7 @@ export function CreateTaskDialog({
   const fetchLogs = async (taskId: string) => {
     setLogsLoading(true);
     try {
-      const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/logs`);
+      const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/logs`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setLogs(data.logs || []);
@@ -212,10 +245,11 @@ export function CreateTaskDialog({
   const resetForm = () => {
     setTitle('');
     setDescription('');
-    setState('backlog');
+    setTaskType('task');
     setScheduledDate(undefined);
     setScheduledTime('');
     setRrule(null);
+    setAgentId('');
     setIsDeleting(false);
     setShowDeleteConfirm(false);
     setError(null);
@@ -236,8 +270,13 @@ export function CreateTaskDialog({
       return;
     }
 
-    if (state === 'scheduled' && !scheduledDate) {
-      setError('Selecciona una fecha para la tarea');
+    if (taskType === 'event' && !scheduledDate) {
+      setError('Selecciona una fecha para el evento');
+      return;
+    }
+
+    if (taskType === 'event' && initialDate && !agentId) {
+      setError('Selecciona un agente para crear el evento desde el calendario');
       return;
     }
 
@@ -248,14 +287,15 @@ export function CreateTaskDialog({
       const payload = {
         title: title.trim(),
         description: description.trim() || undefined,
-        state,
-        scheduledDate: state === 'scheduled' && scheduledDate
+        taskType,
+        scheduledDate: taskType === 'event' && scheduledDate
           ? format(scheduledDate, 'yyyy-MM-dd')
           : undefined,
-        scheduledTime: state === 'scheduled' && scheduledTime
+        scheduledTime: taskType === 'event' && scheduledTime
           ? scheduledTime
           : undefined,
-        rrule: state === 'scheduled' && rrule ? rrule : undefined,
+        rrule: taskType === 'event' && rrule ? rrule : undefined,
+        agentId: agentId || undefined,
       };
 
       if (isEditMode && editTask) {
@@ -328,15 +368,15 @@ export function CreateTaskDialog({
     }
   };
 
-  const stateOptions: Array<{ value: TaskState; label: string; icon: React.ReactNode; description: string }> = [
+  const typeOptions: Array<{ value: TaskType; label: string; icon: React.ReactNode; description: string }> = [
     {
-      value: 'backlog',
+      value: 'task',
       label: 'Tarea',
       icon: <Inbox className="h-4 w-4" />,
       description: 'Va al Backlog',
     },
     {
-      value: 'scheduled',
+      value: 'event',
       label: 'Evento',
       icon: <CalendarDays className="h-4 w-4" />,
       description: 'Con fecha/hora',
@@ -385,31 +425,32 @@ export function CreateTaskDialog({
             />
           </div>
 
-          {/* State Selection */}
+          {/* Type Selection */}
           <div className="space-y-2">
-            <Label>Estado</Label>
+            <Label>Tipo</Label>
             <div className="grid grid-cols-2 gap-2">
-              {stateOptions.map((option) => (
+              {typeOptions.map((option) => (
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => setState(option.value)}
+                  onClick={() => canChangeType && setTaskType(option.value)}
+                  disabled={!canChangeType}
                   className={cn(
-                    "flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-all text-center",
-                    state === option.value
+                    "flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-all text-center disabled:opacity-50 disabled:cursor-not-allowed",
+                    taskType === option.value
                       ? "border-primary bg-primary/5"
                       : "border-muted hover:border-muted-foreground/25"
                   )}
                 >
                   <div className={cn(
                     "p-2 rounded-full",
-                    state === option.value ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                    taskType === option.value ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
                   )}>
                     {option.icon}
                   </div>
                   <span className={cn(
                     "text-sm font-medium",
-                    state === option.value ? "text-primary" : "text-foreground"
+                    taskType === option.value ? "text-primary" : "text-foreground"
                   )}>
                     {option.label}
                   </span>
@@ -418,8 +459,25 @@ export function CreateTaskDialog({
             </div>
           </div>
 
-          {/* Date/Time Selection (only for scheduled) */}
-          {state === 'scheduled' && (
+          {/* Agent Selection */}
+          <div className="space-y-2">
+            <Label>Agente (opcional)</Label>
+            <Select value={agentId || 'unassigned'} onValueChange={(val) => setAgentId(val === 'unassigned' ? '' : val)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Sin asignar" />
+              </SelectTrigger>
+              <SelectContent>
+                {agentOptions.map((option) => (
+                  <SelectItem key={option.id} value={option.id}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Date/Time Selection (only for events) */}
+          {taskType === 'event' && (
             <div className="space-y-3 pt-2 border-t">
               <div className="space-y-2">
                 <Label>Fecha</Label>
@@ -633,31 +691,32 @@ export function CreateTaskDialog({
               />
             </div>
 
-            {/* State Selection */}
+            {/* Type Selection */}
             <div className="space-y-2">
-              <Label>Estado</Label>
+              <Label>Tipo</Label>
               <div className="grid grid-cols-2 gap-2">
-                {stateOptions.map((option) => (
+                {typeOptions.map((option) => (
                   <button
                     key={option.value}
                     type="button"
-                    onClick={() => setState(option.value)}
+                    onClick={() => canChangeType && setTaskType(option.value)}
+                    disabled={!canChangeType}
                     className={cn(
-                      "flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-all text-center",
-                      state === option.value
+                      "flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-all text-center disabled:opacity-50 disabled:cursor-not-allowed",
+                      taskType === option.value
                         ? "border-primary bg-primary/5"
                         : "border-muted hover:border-muted-foreground/25"
                     )}
                   >
                     <div className={cn(
                       "p-2 rounded-full",
-                      state === option.value ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                      taskType === option.value ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
                     )}>
                       {option.icon}
                     </div>
                     <span className={cn(
                       "text-sm font-medium",
-                      state === option.value ? "text-primary" : "text-foreground"
+                      taskType === option.value ? "text-primary" : "text-foreground"
                     )}>
                       {option.label}
                     </span>
@@ -666,8 +725,25 @@ export function CreateTaskDialog({
               </div>
             </div>
 
-            {/* Date/Time Selection (only for scheduled) */}
-            {state === 'scheduled' && (
+            {/* Agent Selection */}
+            <div className="space-y-2">
+              <Label>Agente (opcional)</Label>
+              <Select value={agentId || 'unassigned'} onValueChange={(val) => setAgentId(val === 'unassigned' ? '' : val)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Sin asignar" />
+                </SelectTrigger>
+                <SelectContent>
+                  {agentOptions.map((option) => (
+                    <SelectItem key={option.id} value={option.id}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Date/Time Selection (only for events) */}
+            {taskType === 'event' && (
               <div className="space-y-3 pt-2 border-t">
                 <div className="space-y-2">
                   <Label>Fecha</Label>

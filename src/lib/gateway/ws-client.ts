@@ -330,7 +330,7 @@ export class GatewayWSClient extends EventEmitter {
 
   /**
    * Get list of configured agents from Gateway
-   * Returns: { defaultId, mainKey, scope, agents: [{ id, name?, identity? }] }
+   * Returns: { defaultId, mainKey, scope, agents: [{ id, name?, role?, identity? }] }
    */
   async agentsList(): Promise<{
     defaultId: string;
@@ -339,7 +339,8 @@ export class GatewayWSClient extends EventEmitter {
     agents: Array<{
       id: string;
       name?: string;
-      identity?: { name?: string; theme?: string; emoji?: string; avatar?: string; avatarUrl?: string };
+      role?: string;
+      identity?: { name?: string; role?: string; theme?: string; emoji?: string; avatar?: string; avatarUrl?: string };
     }>;
   }> {
     return this.request('agents.list', {});

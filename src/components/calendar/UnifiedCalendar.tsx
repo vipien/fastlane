@@ -9,8 +9,23 @@ import type { EventClickArg, EventDropArg } from '@fullcalendar/core';
 import type { DateClickArg } from '@fullcalendar/interaction';
 import { useCalendarStore, useFilteredItems } from '@/stores/calendar-store';
 import { EventModal } from './EventModal';
-import { UnifiedCalendarItem } from '@/types';
+import { UnifiedCalendarItem, AppMetadata } from '@/types';
 import { format } from 'date-fns';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 interface UnifiedCalendarProps {
   onDateClick?: (date: Date, hasTime: boolean, time?: string) => void;
@@ -23,6 +38,11 @@ export function UnifiedCalendar({ onDateClick }: UnifiedCalendarProps) {
   const [isExternalDragOver, setIsExternalDragOver] = useState(false);
   const highlightedSlotRef = useRef<HTMLElement | null>(null);
   const highlightOverlayRef = useRef<HTMLElement | null>(null);
+
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  const [assignAgentId, setAssignAgentId] = useState<string>('');
+  const [agentOptions, setAgentOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [pendingDrop, setPendingDrop] = useState<{ itemId: string; date: string; time?: string } | null>(null);
 
   const {
     currentView,
@@ -42,6 +62,24 @@ export function UnifiedCalendar({ onDateClick }: UnifiedCalendarProps) {
   }, []); // Only run on mount - fetchItems is stable from zustand
 
   useEffect(() => {
+    if (!assignDialogOpen) return;
+
+    const loadAgents = async () => {
+      try {
+        const res = await fetch('/api/agents', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const agents = Array.isArray(data) ? data : [];
+        setAgentOptions(agents.map((a: { id: string; name: string }) => ({ id: a.id, name: a.name })));
+      } catch (err) {
+        console.error('Error fetching agents:', err);
+      }
+    };
+
+    loadAgents();
+  }, [assignDialogOpen]);
+
+  useEffect(() => {
     const api = calendarRef.current?.getApi();
     if (api) {
       api.changeView(currentView);
@@ -55,7 +93,8 @@ export function UnifiedCalendar({ onDateClick }: UnifiedCalendarProps) {
     const isComplete =
       (item.metadata.type === 'trello' && item.metadata.isComplete) ||
       (item.metadata.type === 'jira' && item.metadata.isComplete) ||
-      (item.metadata.type === 'slack' && item.metadata.isComplete);
+      (item.metadata.type === 'slack' && item.metadata.isComplete) ||
+      (item.metadata.type === 'app' && item.metadata.isComplete);
 
     return {
       id: item.id,
@@ -86,7 +125,8 @@ export function UnifiedCalendar({ onDateClick }: UnifiedCalendarProps) {
       const newDate = format(info.event.start, 'yyyy-MM-dd');
       const newTime = info.event.allDay ? undefined : format(info.event.start, 'HH:mm');
       try {
-        await scheduleItem(eventId, newDate, newTime);
+        const appMeta = item.metadata?.type === 'app' ? (item.metadata as AppMetadata) : null;
+        await scheduleItem(eventId, newDate, newTime, appMeta?.agentId || undefined);
       } catch {
         info.revert();
       }
@@ -352,8 +392,19 @@ export function UnifiedCalendar({ onDateClick }: UnifiedCalendarProps) {
         }
       }
 
+      // Require agent for app events
+      const isAppEvent = item.metadata?.type === 'app' && (item.metadata as AppMetadata).taskType === 'event';
+      const currentAgentId = (item.metadata as AppMetadata | undefined)?.agentId || null;
+
+      if (isAppEvent && !currentAgentId) {
+        setPendingDrop({ itemId: item.id, date: dropDate, time: dropTime });
+        setAssignAgentId('');
+        setAssignDialogOpen(true);
+        return;
+      }
+
       // Schedule the item
-      scheduleItem(item.id, dropDate, dropTime);
+      scheduleItem(item.id, dropDate, dropTime, currentAgentId || undefined);
     } catch (error) {
       console.error('Error handling drop:', error);
     }
@@ -399,6 +450,52 @@ export function UnifiedCalendar({ onDateClick }: UnifiedCalendarProps) {
         open={!!selectedEvent}
         onClose={() => setSelectedEvent(null)}
       />
+
+      <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Selecciona un agente</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <Select value={assignAgentId} onValueChange={setAssignAgentId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Selecciona un agente" />
+              </SelectTrigger>
+              <SelectContent>
+                {agentOptions.map((agent) => (
+                  <SelectItem key={agent.id} value={agent.id}>
+                    {agent.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setAssignDialogOpen(false);
+                setPendingDrop(null);
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => {
+                if (!pendingDrop || !assignAgentId) return;
+                scheduleItem(pendingDrop.itemId, pendingDrop.date, pendingDrop.time, assignAgentId);
+                setAssignDialogOpen(false);
+                setPendingDrop(null);
+              }}
+              disabled={!assignAgentId}
+            >
+              Asignar y agendar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

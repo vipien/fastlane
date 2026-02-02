@@ -32,7 +32,7 @@ interface CalendarState {
   goToToday: () => void;
   goToPrev: () => void;
   goToNext: () => void;
-  scheduleItem: (itemId: string, date: string, time?: string) => Promise<void>;
+  scheduleItem: (itemId: string, date: string, time?: string, agentId?: string | null) => Promise<void>;
   unscheduleItem: (itemId: string, moveToNext?: boolean) => Promise<void>;
   moveToNext: (itemId: string) => Promise<void>;
   removeFromNext: (itemId: string) => Promise<void>;
@@ -68,7 +68,8 @@ export const useCalendarStore = create<CalendarState>()(
           const end = endOfMonth(addMonths(currentDate, 1));
 
           const response = await fetch(
-            `/api/calendar?start=${start.toISOString()}&end=${end.toISOString()}`
+            `/api/calendar?start=${start.toISOString()}&end=${end.toISOString()}`,
+            { cache: 'no-store' }
           );
 
           if (!response.ok) {
@@ -187,7 +188,7 @@ export const useCalendarStore = create<CalendarState>()(
         get().fetchItems();
       },
 
-      scheduleItem: async (itemId, date, time) => {
+      scheduleItem: async (itemId, date, time, agentId) => {
         const state = get();
         // Find item in unscheduledItems or nextItems
         let item = state.unscheduledItems.find((i) => i.id === itemId);
@@ -223,9 +224,11 @@ export const useCalendarStore = create<CalendarState>()(
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
+                taskType: (item.metadata as AppMetadata).taskType || 'event',
                 state: 'scheduled',
                 scheduledDate: date,
                 scheduledTime: time || null,
+                agentId: agentId ?? (item.metadata as AppMetadata).agentId ?? null,
               }),
             });
             if (!response.ok) throw new Error('Failed to update native task');
@@ -280,10 +283,15 @@ export const useCalendarStore = create<CalendarState>()(
           // For native tasks, update the task state directly
           if (item.sourceType === 'app') {
             const newState = moveToNext ? 'backlog' : 'backlog';
+            const appMeta = item.metadata as AppMetadata;
             const response = await fetch(`/api/tasks/${itemId}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ state: newState }),
+              body: JSON.stringify({
+                state: newState,
+                taskType: appMeta.taskType || 'event',
+                agentId: appMeta.taskType === 'event' ? null : appMeta.agentId || null,
+              }),
             });
             if (!response.ok) throw new Error('Failed to update native task');
             toast.success(moveToNext ? 'Movido a Next' : 'Tarea desagendada');

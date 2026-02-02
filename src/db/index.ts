@@ -39,6 +39,15 @@ if (tableExists('native_tasks') && !tableExists('tasks')) {
 if (tableExists('tasks')) {
   addColumnIfNotExists('tasks', 'source_id', 'TEXT');
   addColumnIfNotExists('tasks', 'source_instance_id', 'TEXT');
+  addColumnIfNotExists('tasks', 'task_type', "TEXT DEFAULT 'task'");
+  addColumnIfNotExists('tasks', 'order_index', 'INTEGER');
+  addColumnIfNotExists('tasks', 'in_progress', 'INTEGER DEFAULT 0');
+
+  // Backfill task_type for existing rows
+  try {
+    sqlite.exec(`UPDATE tasks SET task_type = 'event' WHERE task_type IS NULL AND (scheduled_date IS NOT NULL OR state = 'scheduled' OR is_recurring = 1)`);
+    sqlite.exec(`UPDATE tasks SET task_type = 'task' WHERE task_type IS NULL`);
+  } catch {}
 }
 
 // Drop unused tables
@@ -73,13 +82,16 @@ sqlite.exec(`
     source TEXT NOT NULL DEFAULT 'app',
     source_id TEXT,
     source_instance_id TEXT,
+    task_type TEXT DEFAULT 'task' NOT NULL,
     state TEXT DEFAULT 'backlog' NOT NULL,
     is_complete INTEGER DEFAULT 0,
     completed_at INTEGER,
     agent_id TEXT,
+    order_index INTEGER,
     started_at INTEGER,
     failed_at INTEGER,
     last_error TEXT,
+    in_progress INTEGER DEFAULT 0,
     scheduled_date TEXT,
     scheduled_time TEXT,
     rrule TEXT,

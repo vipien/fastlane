@@ -104,6 +104,9 @@ export async function GET() {
       // Determine display name: prefer identity.name, then agent name, then capitalize ID
       const displayName = configAgent.identity?.name || configAgent.name || capitalizeFirst(agentId);
       
+      // Determine role: prefer identity.role, then agent.role, then default
+      const role = configAgent.identity?.role || configAgent.role || 'Agent';
+      
       // Build session key from pattern
       const sessionKey = buildSessionKey(agentId);
 
@@ -115,6 +118,7 @@ export async function GET() {
         agents.push({
           id: agentId,
           name: displayName,
+          role,
           sessionKey: session.key,
           status: deriveStatus(session.updatedAt),
           lastSeen: new Date(session.updatedAt).toISOString(),
@@ -126,6 +130,7 @@ export async function GET() {
         agents.push({
           id: agentId,
           name: displayName,
+          role,
           sessionKey,
           status: 'offline',
           lastSeen: new Date(0).toISOString(),
@@ -147,6 +152,7 @@ export async function GET() {
       agents.push({
         id: agentId,
         name: capitalizeFirst(agentId),
+        role: 'Agent', // Default role for dynamically discovered agents
         sessionKey: session.key,
         status: deriveStatus(session.updatedAt),
         lastSeen: new Date(session.updatedAt).toISOString(),

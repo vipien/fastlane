@@ -51,6 +51,14 @@ export function AgentSwimlane({ agent, tasks, onAgentClick }: AgentSwimlaneProps
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>{tasks.length} tarea{tasks.length !== 1 ? 's' : ''}</span>
+            {tasks.filter(t => t.inProgress).length > 0 && (
+              <>
+                <span>•</span>
+                <span className="text-green-600 dark:text-green-400">
+                  {tasks.filter(t => t.inProgress).length} activa{tasks.filter(t => t.inProgress).length !== 1 ? 's' : ''}
+                </span>
+              </>
+            )}
             <span>•</span>
             <span>{formatRelative(agent.lastSeen)}</span>
           </div>
@@ -72,23 +80,25 @@ export function AgentSwimlane({ agent, tasks, onAgentClick }: AgentSwimlaneProps
         )}
       </div>
 
-      {/* Tasks dropzone - vertical list */}
+      {/* Tasks dropzone - show only in-progress tasks */}
       <Droppable droppableId={agent.id} direction="vertical">
-        {(provided, snapshot) => (
-          <div
-            ref={provided.innerRef}
-            {...provided.droppableProps}
-            className={`flex flex-col gap-2 min-h-[60px] rounded-md transition-colors ${
-              snapshot.isDraggingOver ? 'bg-accent/50' : ''
-            }`}
-          >
-            {tasks.length === 0 ? (
-              <div className="flex items-center justify-center text-muted-foreground text-xs py-4 border-2 border-dashed border-border rounded-md">
-                Sin tareas
-              </div>
-            ) : (
-              tasks.slice(0, 5).map((task, index) => (
-                <Draggable key={task.id} draggableId={task.id} index={index}>
+        {(provided, snapshot) => {
+          const inProgressTasks = tasks.filter(t => t.inProgress);
+          const currentTask = inProgressTasks[0];
+          return (
+            <div
+              ref={provided.innerRef}
+              {...provided.droppableProps}
+              className={`flex flex-col gap-2 min-h-[60px] rounded-md transition-colors ${
+                snapshot.isDraggingOver ? 'bg-accent/50' : ''
+              }`}
+            >
+              {!currentTask ? (
+                <div className="flex items-center justify-center text-muted-foreground text-xs py-4 border-2 border-dashed border-border rounded-md">
+                  Sin tareas activas
+                </div>
+              ) : (
+                <Draggable key={`swimlane:${currentTask.id}`} draggableId={`swimlane:${currentTask.id}`} index={0}>
                   {(provided, snapshot) => (
                     <div
                       ref={provided.innerRef}
@@ -98,20 +108,23 @@ export function AgentSwimlane({ agent, tasks, onAgentClick }: AgentSwimlaneProps
                         snapshot.isDragging ? 'shadow-lg ring-2 ring-primary/50' : ''
                       }`}
                     >
-                      <div className="font-medium truncate">{task.title}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                        <div className="font-medium truncate">{currentTask.title}</div>
+                      </div>
+                      {inProgressTasks.length > 1 && (
+                        <div className="text-[10px] text-muted-foreground mt-1">
+                          +{inProgressTasks.length - 1} más activas
+                        </div>
+                      )}
                     </div>
                   )}
                 </Draggable>
-              ))
-            )}
-            {tasks.length > 5 && (
-              <div className="text-xs text-muted-foreground text-center py-1">
-                +{tasks.length - 5} más
-              </div>
-            )}
-            {provided.placeholder}
-          </div>
-        )}
+              )}
+              {provided.placeholder}
+            </div>
+          );
+        }}
       </Droppable>
     </div>
   );

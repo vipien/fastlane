@@ -168,7 +168,7 @@ export function EventModal({ event: eventProp, open, onClose }: EventModalProps)
   const fetchLogs = async (taskId: string) => {
     setLogsLoading(true);
     try {
-      const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/logs`);
+      const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/logs`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setLogs(data.logs || []);

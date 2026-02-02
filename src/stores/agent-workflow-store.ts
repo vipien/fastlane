@@ -6,14 +6,17 @@ export interface WorkflowTask {
   title: string;
   description: string | null;
   state: string;
+  taskType: 'task' | 'event';
   agentId: string | null;
   isComplete: boolean;
+  orderIndex: number | null;
   scheduledDate: string | null;
   scheduledTime: string | null;
   source: string;
   startedAt: Date | null;
   failedAt: Date | null;
   lastError: string | null;
+  inProgress: boolean;
   createdAt: Date | null;
 }
 
@@ -73,6 +76,7 @@ interface AgentWorkflowState {
   fetchBacklog: () => Promise<void>;
   assignTask: (taskId: string, agentId: string | null) => Promise<void>;
   moveTaskToAgent: (taskId: string, fromAgentId: string | null, toAgentId: string | null) => void;
+  reorderAgentTasks: (agentId: string, sourceIndex: number, destIndex: number) => Promise<void>;
 }
 
 export const useAgentWorkflowStore = create<AgentWorkflowState>()(
@@ -134,9 +138,24 @@ export const useAgentWorkflowStore = create<AgentWorkflowState>()(
           const res = await fetch('/api/agent-workflow/tasks?includeUnassigned=true', { cache: 'no-store' });
           if (!res.ok) throw new Error('Failed to fetch tasks');
           const data = await res.json();
+          const allTasks: WorkflowTask[] = data.tasks || [];
+          const byAgent: Record<string, WorkflowTask[]> = data.byAgent || {};
+
+          const sortedByAgent: Record<string, WorkflowTask[]> = {};
+          for (const [key, list] of Object.entries(byAgent)) {
+            sortedByAgent[key] = [...list].sort((a, b) => {
+              const aOrder = a.orderIndex ?? 0;
+              const bOrder = b.orderIndex ?? 0;
+              if (aOrder !== bOrder) return aOrder - bOrder;
+              const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+              const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+              return aTime - bTime;
+            });
+          }
+
           set({ 
-            tasks: data.tasks || [], 
-            tasksByAgent: data.byAgent || {},
+            tasks: allTasks, 
+            tasksByAgent: sortedByAgent,
             isLoading: false 
           });
         } catch (err) {
@@ -236,6 +255,37 @@ export const useAgentWorkflowStore = create<AgentWorkflowState>()(
 
         // Persist to server
         get().assignTask(taskId, toAgentId);
+      },
+
+      reorderAgentTasks: async (agentId, sourceIndex, destIndex) => {
+        const state = get();
+        const current = [...(state.tasksByAgent[agentId] || [])];
+        if (!current.length) return;
+
+        const [moved] = current.splice(sourceIndex, 1);
+        current.splice(destIndex, 0, moved);
+
+        const reordered = current.map((t, idx) => ({ ...t, orderIndex: idx }));
+
+        set((s) => {
+          const newTasksByAgent = { ...s.tasksByAgent, [agentId]: reordered };
+          const newTasks = s.tasks.map((t) => {
+            if (t.agentId !== agentId) return t;
+            const updated = reordered.find((r) => r.id === t.id);
+            return updated || t;
+          });
+          return { tasksByAgent: newTasksByAgent, tasks: newTasks };
+        });
+
+        try {
+          await fetch('/api/agent-workflow/tasks', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ agentId, orderedTaskIds: reordered.map((t) => t.id) }),
+          });
+        } catch (err) {
+          console.error('Error reordering tasks:', err);
+        }
       },
     }),
     { 

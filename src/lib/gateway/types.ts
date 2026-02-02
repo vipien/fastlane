@@ -208,6 +208,7 @@ export type AgentStatus = 'offline' | 'idle' | 'busy';
 export interface Agent {
   id: string;           // e.g., 'neo', 'lara'
   name: string;         // e.g., 'Neo', 'Lara'
+  role?: string;        // e.g., 'Developer', 'Orchestrator'
   sessionKey: string;   // e.g., 'agent:neo:main'
   status: AgentStatus;
   lastSeen: string;     // ISO timestamp
@@ -221,8 +222,10 @@ export interface Agent {
 export interface GatewayAgentConfig {
   id: string;
   name?: string;
+  role?: string;
   identity?: {
     name?: string;
+    role?: string;
     theme?: string;
     emoji?: string;
     avatar?: string;

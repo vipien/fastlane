@@ -8,10 +8,13 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { RefreshCw, Plus, ListTodo, Pencil, Calendar, ChevronRight, ChevronLeft } from 'lucide-react';
 import { AgentSwimlane } from '@/components/agent-workflow/AgentSwimlane';
 import { AgentPanel } from '@/components/agent-workflow/AgentPanel';
+import { CompletedPanel } from '@/components/agent-workflow/CompletedPanel';
 import { CreateTaskDialog } from '@/components/tasks/CreateTaskDialog';
 import { UnifiedCalendar } from '@/components/calendar/UnifiedCalendar';
 import { useAgentWorkflowStore, WorkflowTask } from '@/stores/agent-workflow-store';
 import { useCalendarStore } from '@/stores/calendar-store';
+
+type CalendarView = 'dayGridMonth' | 'timeGridWeek' | 'timeGridDay';
 import { cn } from '@/lib/utils';
 
 const MIN_CALENDAR_WIDTH = 300;
@@ -22,8 +25,6 @@ export default function Home() {
   const {
     agents,
     tasksByAgent,
-    filter,
-    setFilter,
     selectedAgentId,
     setSelectedAgentId,
     isLoading,
@@ -31,11 +32,12 @@ export default function Home() {
     fetchTasks,
     fetchLogs,
     moveTaskToAgent,
+    reorderAgentTasks,
   } = useAgentWorkflowStore();
 
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<WorkflowTask | null>(null);
-  const { refreshSources } = useCalendarStore();
+  const { refreshSources, currentView, setView } = useCalendarStore();
 
   // Calendar panel state
   const [calendarOpen, setCalendarOpen] = useState(true);
@@ -116,12 +118,36 @@ export default function Home() {
     const { draggableId, source, destination } = result;
 
     if (!destination) return;
+
+    const isPanel = (id: string) => id.startsWith('agent-panel:');
+
+    // Handle reorder inside agent panel
+    if (isPanel(source.droppableId) || isPanel(destination.droppableId)) {
+      if (source.droppableId !== destination.droppableId) return;
+      if (source.index === destination.index) return;
+      const agentId = source.droppableId.replace('agent-panel:', '');
+      reorderAgentTasks(agentId, source.index, destination.index);
+      return;
+    }
+
     if (source.droppableId === destination.droppableId) return;
 
     const fromAgentId = source.droppableId === '__unassigned__' ? null : source.droppableId;
     const toAgentId = destination.droppableId === '__unassigned__' ? null : destination.droppableId;
 
-    moveTaskToAgent(draggableId, fromAgentId, toAgentId);
+    const normalizedId = draggableId.startsWith('swimlane:')
+      ? draggableId.replace('swimlane:', '')
+      : draggableId;
+
+    const fromList = tasksByAgent[source.droppableId] || [];
+    const dragged = fromList.find((t) => t.id === normalizedId);
+
+    // Prevent moving events into swimlanes
+    if (dragged?.taskType === 'event' && toAgentId) {
+      return;
+    }
+
+    moveTaskToAgent(normalizedId, fromAgentId, toAgentId);
     setTimeout(() => refreshSources(), 500);
   };
 
@@ -146,6 +172,7 @@ export default function Home() {
   }, []);
 
   const backlogTasks = tasksByAgent['__unassigned__'] || [];
+  let dragIndex = 0;
 
   return (
     <DragDropContext onDragEnd={handleDragEnd}>
@@ -183,19 +210,31 @@ export default function Home() {
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {backlogTasks.map((task, index) => (
-                        <Draggable key={task.id} draggableId={task.id} index={index}>
-                          {(provided, snapshot) => (
+                      {backlogTasks.map((task) => {
+                        if (task.taskType === 'event') {
+                          return (
                             <div
-                              ref={provided.innerRef}
-                              {...provided.draggableProps}
-                              {...provided.dragHandleProps}
-                              className={`group rounded-md bg-card border p-3 cursor-grab active:cursor-grabbing transition-all hover:border-primary/50 ${
-                                snapshot.isDragging ? 'shadow-lg ring-2 ring-primary/50' : ''
-                              }`}
+                              key={task.id}
+                              draggable
+                              onDragStart={(e) => {
+                                const payload = {
+                                  id: task.id,
+                                  metadata: {
+                                    type: 'app',
+                                    taskType: 'event',
+                                    agentId: task.agentId || null,
+                                  },
+                                };
+                                e.dataTransfer.setData('application/json', JSON.stringify(payload));
+                                e.dataTransfer.effectAllowed = 'move';
+                              }}
+                              className="group rounded-md bg-card border p-3 cursor-grab active:cursor-grabbing transition-all hover:border-primary/50"
                             >
                               <div className="flex items-start justify-between gap-2">
-                                <div className="font-medium text-sm flex-1">{task.title}</div>
+                                <div className="font-medium text-sm flex-1 flex items-center gap-2">
+                                  <Calendar className="h-3.5 w-3.5 text-orange-500" />
+                                  <span>{task.title}</span>
+                                </div>
                                 <Button
                                   variant="ghost"
                                   size="sm"
@@ -214,9 +253,49 @@ export default function Home() {
                                 </div>
                               )}
                             </div>
-                          )}
-                        </Draggable>
-                      ))}
+                          );
+                        }
+
+                        const currentIndex = dragIndex++;
+
+                        return (
+                          <Draggable key={task.id} draggableId={task.id} index={currentIndex}>
+                            {(provided, snapshot) => (
+                              <div
+                                ref={provided.innerRef}
+                                {...provided.draggableProps}
+                                {...provided.dragHandleProps}
+                                className={`group rounded-md bg-card border p-3 cursor-grab active:cursor-grabbing transition-all hover:border-primary/50 ${
+                                  snapshot.isDragging ? 'shadow-lg ring-2 ring-primary/50' : ''
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="font-medium text-sm flex-1 flex items-center gap-2">
+                                  {task.taskType === 'event' && <Calendar className="h-3 w-3 text-orange-500" />}
+                                  <span>{task.title}</span>
+                                </div>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingTask(task);
+                                    }}
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                  </Button>
+                                </div>
+                                {task.description && (
+                                  <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                                    {task.description}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </Draggable>
+                        );
+                      })}
                     </div>
                   )}
                   {provided.placeholder}
@@ -234,29 +313,6 @@ export default function Home() {
               <p className="text-sm text-muted-foreground">Arrastra tareas del backlog a los agentes</p>
             </div>
             <div className="flex items-center gap-3">
-              <div className="flex gap-1">
-                <Button 
-                  variant={filter === 'today' ? 'default' : 'outline'} 
-                  size="sm"
-                  onClick={() => setFilter('today')}
-                >
-                  Hoy
-                </Button>
-                <Button 
-                  variant={filter === 'week' ? 'default' : 'outline'} 
-                  size="sm"
-                  onClick={() => setFilter('week')}
-                >
-                  Semana
-                </Button>
-                <Button 
-                  variant={filter === 'all' ? 'default' : 'outline'} 
-                  size="sm"
-                  onClick={() => setFilter('all')}
-                >
-                  Todo
-                </Button>
-              </div>
               <Button 
                 variant="ghost" 
                 size="sm"
@@ -270,7 +326,7 @@ export default function Home() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
             {agents.map((agent) => {
-              const agentTasks = tasksByAgent[agent.id] || [];
+              const agentTasks = (tasksByAgent[agent.id] || []).filter((task) => task.taskType === 'task');
               return (
                 <AgentSwimlane
                   key={agent.id}
@@ -316,21 +372,61 @@ export default function Home() {
             calendarOpen ? "flex items-center justify-between" : "flex flex-col items-center gap-1"
           )}>
             {calendarOpen ? (
-              <div className="flex items-center gap-2 px-2">
-                <Calendar className="h-4 w-4 text-orange-500" />
-                <span className="font-medium text-sm">Calendario</span>
-              </div>
+              <>
+                <div className="flex items-center gap-2 px-2">
+                  <Calendar className="h-4 w-4 text-orange-500" />
+                  <span className="font-medium text-sm">Calendario</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <div className="flex gap-0.5 mr-1">
+                    <Button
+                      variant={currentView === 'timeGridDay' ? 'default' : 'ghost'}
+                      size="sm"
+                      onClick={() => setView('timeGridDay')}
+                      className="h-7 px-2 text-xs"
+                    >
+                      Día
+                    </Button>
+                    <Button
+                      variant={currentView === 'timeGridWeek' ? 'default' : 'ghost'}
+                      size="sm"
+                      onClick={() => setView('timeGridWeek')}
+                      className="h-7 px-2 text-xs"
+                    >
+                      Semana
+                    </Button>
+                    <Button
+                      variant={currentView === 'dayGridMonth' ? 'default' : 'ghost'}
+                      size="sm"
+                      onClick={() => setView('dayGridMonth')}
+                      className="h-7 px-2 text-xs"
+                    >
+                      Mes
+                    </Button>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={toggleCalendar}
+                    className="h-8 w-8 p-0"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </>
             ) : (
-              <Calendar className="h-4 w-4 text-orange-500" />
+              <>
+                <Calendar className="h-4 w-4 text-orange-500" />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={toggleCalendar}
+                  className="h-8 w-8 p-0"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+              </>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={toggleCalendar}
-              className="h-8 w-8 p-0"
-            >
-              {calendarOpen ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-            </Button>
           </div>
 
           {/* Calendar content */}
@@ -340,6 +436,9 @@ export default function Home() {
             </div>
           )}
         </div>
+
+        {/* Right panel - Completed tasks */}
+        <CompletedPanel onTaskRestored={() => { fetchTasks(); refreshSources(); }} />
 
         {/* Agent details panel (overlay) */}
         <AgentPanel 
@@ -382,9 +481,11 @@ export default function Home() {
             metadata: {
               type: 'app' as const,
               state: editingTask.state as 'backlog' | 'scheduled' | 'completed',
+              taskType: editingTask.taskType as 'task' | 'event',
               scheduledDate: editingTask.scheduledDate || undefined,
               scheduledTime: editingTask.scheduledTime || undefined,
               isComplete: editingTask.isComplete,
+              agentId: editingTask.agentId || undefined,
               createdAt: editingTask.createdAt 
                 ? (typeof editingTask.createdAt === 'string' ? editingTask.createdAt : editingTask.createdAt.toISOString())
                 : new Date().toISOString(),

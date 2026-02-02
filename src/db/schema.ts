@@ -48,16 +48,21 @@ export const tasks = sqliteTable('tasks', {
   sourceId: text('source_id'), // External item ID (e.g., Trello card ID)
   sourceInstanceId: text('source_instance_id'), // Which account/board (e.g., "trello_abc123")
   
-  // State: backlog (unassigned), assigned (to agent), scheduled (on calendar), completed
-  state: text('state').notNull().default('backlog'), // 'backlog' | 'assigned' | 'scheduled' | 'completed'
+  // Task type: task (no date) | event (with date)
+  taskType: text('task_type').notNull().default('task'), // 'task' | 'event'
+
+  // State: backlog (unassigned), assigned (to agent), in_progress (working), scheduled (on calendar), completed
+  state: text('state').notNull().default('backlog'), // 'backlog' | 'assigned' | 'in_progress' | 'scheduled' | 'completed'
   isComplete: integer('is_complete', { mode: 'boolean' }).default(false),
   completedAt: integer('completed_at', { mode: 'timestamp' }),
 
   // Agent assignment
   agentId: text('agent_id'),
+  orderIndex: integer('order_index'),
   startedAt: integer('started_at', { mode: 'timestamp' }),
   failedAt: integer('failed_at', { mode: 'timestamp' }),
   lastError: text('last_error'),
+  inProgress: integer('in_progress', { mode: 'boolean' }).default(false),
 
   // Scheduling
   scheduledDate: text('scheduled_date'),

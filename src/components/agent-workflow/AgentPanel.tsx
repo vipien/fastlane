@@ -2,11 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, RefreshCw, Send, User, Pause, Play, Trash2 } from 'lucide-react';
+import { X, RefreshCw, Send, User, Pause, Play, Trash2, GripVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { Droppable, Draggable } from '@hello-pangea/dnd';
 import { useAgentWorkflowStore } from '@/stores/agent-workflow-store';
 
 interface AgentPanelProps {
@@ -37,7 +37,10 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
   const { agents, tasksByAgent } = useAgentWorkflowStore();
   
   const agent = agents.find(a => a.id === agentId);
-  const agentTasks = agentId ? (tasksByAgent[agentId] || []) : [];
+  const allAgentTasks = agentId ? (tasksByAgent[agentId] || []).filter((t) => t.taskType === 'task') : [];
+  // In the Tasks tab: show assigned but NOT in-progress tasks
+  const agentTasks = allAgentTasks.filter(t => !t.inProgress);
+  const inProgressTasks = allAgentTasks.filter(t => t.inProgress);
 
   // Logs state (separate from store for better control)
   const [logs, setLogs] = useState<AgentLog[]>([]);
@@ -49,7 +52,7 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
     if (!agentId || paused) return;
     try {
       setLogsLoading(true);
-      const res = await fetch(`/api/agents/${agentId}/logs?limit=200`);
+      const res = await fetch(`/api/agents/${agentId}/logs?limit=200`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         // API returns newest first - keep that order (newest at top)
@@ -112,6 +115,7 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
             <TabsList className="mx-4 mt-4 shrink-0">
               <TabsTrigger value="logs">Logs</TabsTrigger>
               <TabsTrigger value="tasks">Tareas ({agentTasks.length})</TabsTrigger>
+              <TabsTrigger value="active">Activas ({inProgressTasks.length})</TabsTrigger>
               <TabsTrigger value="actions">Acciones</TabsTrigger>
             </TabsList>
 
@@ -140,8 +144,8 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
                 </div>
               </div>
               
-              <ScrollArea className="flex-1">
-                <div className="space-y-1 font-mono text-xs pr-4">
+              <div className="flex-1 overflow-y-auto pr-4">
+                <div className="space-y-1 font-mono text-xs">
                   {logs.length === 0 ? (
                     <div className="text-sm text-muted-foreground text-center py-8">
                       No hay logs disponibles
@@ -168,7 +172,7 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
                     ))
                   )}
                 </div>
-              </ScrollArea>
+              </div>
             </TabsContent>
 
             {/* Tasks tab */}
@@ -179,22 +183,80 @@ export function AgentPanel({ agentId, onClose }: AgentPanelProps) {
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {agentTasks.map((task) => (
-                    <div 
-                      key={task.id}
-                      className="p-3 rounded-md bg-muted/50 border"
-                    >
-                      <div className="font-medium text-sm">{task.title}</div>
-                      {task.description && (
-                        <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                          {task.description}
-                        </div>
-                      )}
-                      <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
-                        {task.state}
+                  <p className="text-xs text-muted-foreground">
+                    Arrastra para ordenar la prioridad (arriba = más importante).
+                  </p>
+                  <Droppable droppableId={`agent-panel:${agentId}`} direction="vertical">
+                    {(provided) => (
+                      <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-2">
+                        {agentTasks.map((task, index) => (
+                          <Draggable key={`panel:${task.id}`} draggableId={`panel:${task.id}`} index={index}>
+                            {(provided, snapshot) => (
+                              <div
+                                ref={provided.innerRef}
+                                {...provided.draggableProps}
+                                className={`p-3 rounded-md bg-muted/50 border flex items-start gap-2 ${
+                                  snapshot.isDragging ? 'shadow-lg ring-2 ring-primary/50' : ''
+                                }`}
+                              >
+                                <div
+                                  {...provided.dragHandleProps}
+                                  className="mt-0.5 text-muted-foreground cursor-grab"
+                                >
+                                  <GripVertical className="h-4 w-4" />
+                                </div>
+                                <div className="flex-1">
+                                  <div className="font-medium text-sm">{task.title}</div>
+                                  {task.description && (
+                                    <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                                      {task.description}
+                                    </div>
+                                  )}
+                                  <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
+                                    {task.state}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </Draggable>
+                        ))}
+                        {provided.placeholder}
                       </div>
-                    </div>
-                  ))}
+                    )}
+                  </Droppable>
+                </div>
+              )}
+            </TabsContent>
+
+            {/* Active tasks tab */}
+            <TabsContent value="active" className="flex-1 px-4 pb-4 overflow-auto">
+              {inProgressTasks.length === 0 ? (
+                <div className="text-sm text-muted-foreground text-center py-8">
+                  Sin tareas activas
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    Tareas que el agente está trabajando activamente.
+                  </p>
+                  <div className="space-y-2">
+                    {inProgressTasks.map((task) => (
+                      <div
+                        key={`active:${task.id}`}
+                        className="p-3 rounded-md bg-green-500/10 border border-green-500/30 flex items-start gap-2"
+                      >
+                        <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse mt-1.5" />
+                        <div className="flex-1">
+                          <div className="font-medium text-sm">{task.title}</div>
+                          {task.description && (
+                            <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                              {task.description}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </TabsContent>
